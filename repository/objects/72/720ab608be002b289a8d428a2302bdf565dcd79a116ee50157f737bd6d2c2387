@@ -1,0 +1,23 @@
+import { replaceNotificationParameters, resolveNotificationParameters } from './notification-parameters.js';
+
+export function gameMessageName(config) {
+  return String(config?.fulfillment?.deliveryName || '').replace(/["#;\r\n]/g, ' ').trim();
+}
+
+export function formatGameMessage(config, message) {
+  const name = gameMessageName(config);
+  const text = String(message || '').trim();
+  if (!name || text.startsWith(name + '：') || text.startsWith(name + ':')) return text;
+  return `${name}：${text}`;
+}
+
+export async function formatConfiguredGameNotification({ db, config, steamId, orderName }) {
+  const safeOrderName = String(orderName || '').replace(/["#;\r\n]/g, ' ').trim();
+  const template = String(config?.fulfillment?.purchaseMessage || config?.fulfillment?.successMessage || '{orderName}');
+  const rendered = template
+    .replace(/\{username\}/g, '[玩家昵称]')
+    .replace(/\{orderName\}|\[订单名称\]/g, safeOrderName)
+    .replace(/\{(?:action|quantity|orderNo)\}|\[(?:业务动作|数量|订单号)\]/g, '');
+  const parameters = await resolveNotificationParameters({ db, steamId, text: rendered });
+  return formatGameMessage(config, replaceNotificationParameters(rendered, parameters));
+}

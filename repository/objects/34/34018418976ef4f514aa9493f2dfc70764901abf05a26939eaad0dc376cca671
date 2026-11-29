@@ -233,7 +233,7 @@ export function createApp(options = {}) {
       return players.some((player) => String(player.steamId) === String(steamId));
     }
   });
-  if (!teleport && options.db && commerce) teleport = new TeleportService({ db: options.db, clients, snapshotStore: options.teleportSnapshotStore, membershipEntitlements: (steamId) => commerce.membershipEntitlements(steamId) });
+  if (!teleport && options.db && commerce) teleport = new TeleportService({ db: options.db, clients, snapshotStore: options.teleportSnapshotStore, membershipEntitlements: (steamId) => commerce.membershipEntitlements(steamId), logger });
   if (!chatAutoReplies && options.db) chatAutoReplies = new ChatAutoReplyService({ db: options.db, store, clients, logger });
   if (!cloudWarehouse && options.db) cloudWarehouse = new CloudWarehouseService(options.db, { clients, logger });
   if (!chatGiftClaims && options.db) chatGiftClaims = new ChatGiftClaimService({ db: options.db, gifts, cloudWarehouse });
@@ -790,7 +790,7 @@ export function createApp(options = {}) {
     if (!monitorService) throw new ServiceError('服务器监控服务未就绪', 503, 'NOT_READY');
     const rawLimit = req.query.limit;
     if (rawLimit !== undefined && (!/^\d+$/.test(String(rawLimit)) || Number(rawLimit) < 1)) throw new ServiceError('limit 必须是正整数', 400, 'INVALID_LIMIT');
-    res.json({ success: true, data: await monitorService.events(rawLimit === undefined ? 50 : Math.min(Number(rawLimit), 200)) });
+    res.json({ success: true, data: await monitorService.events(rawLimit === undefined ? 50 : Math.min(Number(rawLimit), 200), req.query.search ?? '') });
   }));
   app.get('/api/scum-logs/overview', admin(async (req, res) => res.json({ success: true, data: await requireKillRanking().overview(scumLogStatus) })));
   app.get('/api/scum-logs/rankings', admin(async (req, res) => res.json({ success: true, data: await requireKillRanking().rankings({ period: req.query.period, limit: req.query.limit }) })));

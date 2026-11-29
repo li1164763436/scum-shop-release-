@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { lotteryRewardDisplay } from './lottery-reward-display.js';
 import { buildItemCommand, isSteamId64 } from './command-policy.js';
 import { parseGiftCode, renderGiftRconCommand } from './gift-code-policy.js';
+import { assertScumRconSuccess, parsePlayerEconomy } from './scum-rcon-parser.js';
 
 const SKU_PATTERN = /^[A-Za-z0-9_.-]{1,64}$/;
 export const ITEM_PATTERN = /^[A-Za-z0-9_]{1,80}$/;
@@ -299,7 +300,7 @@ function exchangeResult(row, idempotent = false) {
     direction: row.direction,
     inputAmount: Number(row.inputAmount),
     outputAmount: Number(row.outputAmount),
-    rate: Number(row.rateSnapshot),
+    rate: Number(row.rateSnapshot ?? row.rate),
     coinDelta: Number(row.coinDelta),
     goldDelta: Number(row.goldDelta),
     status: row.status,
@@ -325,12 +326,43 @@ function exchangeText(value) {
   return String(text).slice(0, 500);
 }
 
+function exchangeRconResponse(result) {
+  const visited = new Set();
+  let response = result;
+  // Legacy HTTP adds its own response envelope around the gateway payload.
+  // Unwrap only supported envelopes; the economy parser still validates the text.
+  while (response && typeof response === 'object' && !visited.has(response)) {
+    visited.add(response);
+    response = response.response ?? response.data;
+  }
+  return response;
+}
+
 function assertExchangeRconResult(result) {
-  const status = String(result?.status ?? result?.data?.status ?? '').toLowerCase();
-  const uncertain = result?.uncertainDelivery === true || result?.data?.uncertainDelivery === true || ['uncertain', 'uncertain_delivery'].includes(status);
-  const failed = result?.success === false || result?.data?.success === false || ['failed', 'failure', 'error'].includes(status);
+  const pending = [result], visited = new Set();
+  let uncertain = false, failed = false, failureMessage;
+  // HTTP adapters may wrap a structured reply in response/data. Inspect every
+  // envelope before classifying failure: an inner unknown result must not refund.
+  while (pending.length) {
+    const value = pending.pop();
+    if (typeof value === 'string') {
+      uncertain ||= /result unknown|command timed out waiting for the SCUM game thread/i.test(value);
+      try { assertScumRconSuccess(value); }
+      catch (error) {
+        failed = true;
+        uncertain ||= error.uncertainDelivery === true;
+        failureMessage ||= error.message;
+      }
+    } else if (value && typeof value === 'object' && !visited.has(value)) {
+      visited.add(value);
+      const status = String(value.status ?? '').toLowerCase();
+      uncertain ||= value.uncertainDelivery === true || ['uncertain', 'uncertain_delivery'].includes(status);
+      failed ||= value.success === false || ['failed', 'failure', 'error'].includes(status);
+      pending.push(value.response, value.data);
+    }
+  }
   if (!uncertain && !failed) return;
-  const error = new Error(exchangeText(result?.response ?? result?.data?.response ?? result) || (uncertain ? 'RCON 投递结果不确定' : 'RCON 命令执行失败'));
+  const error = new Error(failureMessage || exchangeText(result?.response ?? result) || (uncertain ? 'RCON 投递结果不确定' : 'RCON 命令执行失败'));
   error.uncertainDelivery = uncertain;
   throw error;
 }
@@ -808,7 +840,7 @@ export class CommerceService {
 
   async listCharacterGrowthPurchases(limit = 300) {
     const safeLimit = positiveInt(limit, '条数', 500);
-    return this.db.query(`SELECT id,steam_id AS steamId,purchase_type AS purchaseType,target_json AS targetJson,quantity,unit_price AS unitPrice,total_price AS totalPrice,balance_after AS balanceAfter,status,error_message AS errorMessage,completed_at AS completedAt,created_at AS createdAt FROM character_growth_purchases ORDER BY id DESC LIMIT ${safeLimit}`);
+    return this.db.query(`SELECT p.id,p.steam_id AS steamId,u.\`登录账号\` AS username,u.\`游戏名称\` AS characterName,p.purchase_type AS purchaseType,p.target_json AS targetJson,p.quantity,p.unit_price AS unitPrice,p.total_price AS totalPrice,p.balance_after AS balanceAfter,p.status,p.error_message AS errorMessage,p.completed_at AS completedAt,p.created_at AS createdAt FROM character_growth_purchases p LEFT JOIN \`商城用户\` u ON u.\`SteamID\`=BINARY p.steam_id ORDER BY p.id DESC LIMIT ${safeLimit}`);
   }
 
   async listRedeemCodeClaims(limit = 300) {
@@ -830,9 +862,9 @@ export class CommerceService {
     const safeLimit = positiveInt(limit, '条数', 500);
     const keyword = String(search || '').trim();
     if (keyword.length > 100) throw new ServiceError('搜索内容不能超过 100 个字符');
-    const where = keyword ? "WHERE a.`SteamID` LIKE ? OR COALESCE(a.`登录账号`,'') LIKE ? OR COALESCE(latest.character_name,a.`游戏名称`,'') LIKE ?" : '';
-    const params = keyword ? Array(3).fill(`%${keyword}%`) : [];
-    return this.db.query(`SELECT a.\`SteamID\` AS steamId,a.\`商城币余额\` AS balance,a.\`商城账户创建时间\` AS createdAt,COALESCE(latest.observed_at,a.\`最后游戏在线时间\`) AS updatedAt,a.\`商城用户编号\` AS userId,a.\`登录账号\` AS username,a.\`用户角色\` AS role,a.\`账户状态\` AS status,COALESCE(a.\`会员等级\`,0) AS rawMemberLevel,a.\`会员到期时间\` AS memberExpiresAt,CASE WHEN a.\`会员等级\`>0 AND (a.\`会员到期时间\` IS NULL OR a.\`会员到期时间\`>CURRENT_TIMESTAMP(3)) THEN a.\`会员等级\` ELSE 0 END AS memberLevel,a.\`最后登录时间\` AS lastLogin,COALESCE(latest.character_name,a.\`游戏名称\`) AS characterName,NULL AS steamName,COALESCE(latest.is_admin,0) AS isAdmin,COALESCE(latest.observed_at,a.\`最后游戏在线时间\`) AS lastSeenAt,CASE WHEN current_player.steam_id IS NULL THEN 0 ELSE 1 END AS online FROM \`商城用户\` a LEFT JOIN online_player_snapshots current_player ON current_player.steam_id=a.\`SteamID\` AND current_player.sample_id=(SELECT s.id FROM server_monitor_samples s WHERE s.id=(SELECT MAX(id) FROM server_monitor_samples) AND s.status='ok' AND s.player_query_ok=1 AND s.sampled_at>=DATE_SUB(UTC_TIMESTAMP(3),INTERVAL 2 MINUTE)) LEFT JOIN online_player_snapshots latest ON latest.sample_id=(SELECT p2.sample_id FROM online_player_snapshots p2 WHERE p2.steam_id=a.\`SteamID\` ORDER BY p2.observed_at DESC,p2.sample_id DESC LIMIT 1) AND latest.steam_id=a.\`SteamID\` ${where} ORDER BY COALESCE(latest.observed_at,a.\`最后游戏在线时间\`,a.\`商城账户创建时间\`) DESC LIMIT ${safeLimit}`, params);
+    const where = keyword ? "WHERE LOCATE(?,COALESCE(a.`SteamID`,''))>0 OR LOCATE(?,COALESCE(a.`登录账号`,''))>0 OR LOCATE(?,COALESCE(latest.character_name,''))>0 OR LOCATE(?,COALESCE(a.`游戏名称`,''))>0" : '';
+    const params = keyword ? Array(4).fill(keyword) : [];
+    return this.db.query(`SELECT a.\`SteamID\` AS steamId,a.\`商城币余额\` AS balance,a.\`商城账户创建时间\` AS createdAt,COALESCE(latest.observed_at,a.\`最后游戏在线时间\`) AS updatedAt,a.\`商城用户编号\` AS userId,a.\`登录账号\` AS username,a.\`用户角色\` AS role,a.\`账户状态\` AS status,COALESCE(a.\`会员等级\`,0) AS rawMemberLevel,a.\`会员到期时间\` AS memberExpiresAt,CASE WHEN a.\`会员等级\`>0 AND (a.\`会员到期时间\` IS NULL OR a.\`会员到期时间\`>CURRENT_TIMESTAMP(3)) THEN a.\`会员等级\` ELSE 0 END AS memberLevel,a.\`最后登录时间\` AS lastLogin,COALESCE(latest.character_name,a.\`游戏名称\`) AS characterName,NULL AS steamName,COALESCE(latest.is_admin,0) AS isAdmin,COALESCE(latest.observed_at,a.\`最后游戏在线时间\`) AS lastSeenAt,CASE WHEN current_player.steam_id IS NULL THEN 0 ELSE 1 END AS online FROM \`商城用户\` a LEFT JOIN online_player_snapshots current_player ON current_player.steam_id=BINARY a.\`SteamID\` AND current_player.sample_id=(SELECT s.id FROM server_monitor_samples s WHERE s.id=(SELECT MAX(id) FROM server_monitor_samples) AND s.status='ok' AND s.player_query_ok=1 AND s.sampled_at>=DATE_SUB(UTC_TIMESTAMP(3),INTERVAL 2 MINUTE)) LEFT JOIN online_player_snapshots latest ON latest.sample_id=(SELECT p2.sample_id FROM online_player_snapshots p2 WHERE p2.steam_id=BINARY a.\`SteamID\` ORDER BY p2.observed_at DESC,p2.sample_id DESC LIMIT 1) AND latest.steam_id=BINARY a.\`SteamID\` ${where} ORDER BY COALESCE(latest.observed_at,a.\`最后游戏在线时间\`,a.\`商城账户创建时间\`) DESC LIMIT ${safeLimit}`, params);
   }
 
   async adjustBalance(steamId, amount, note = '') {
@@ -886,21 +918,24 @@ export class CommerceService {
     try {
       prepared = await this.db.transaction(async (tx) => {
         await tx.query('INSERT INTO `商城用户` (`SteamID`,`商城币余额`) VALUES (?,0) ON DUPLICATE KEY UPDATE `SteamID`=VALUES(`SteamID`)', [id]);
-        const accountRows = await tx.query('SELECT `商城币余额` AS balance,`游戏金条` AS gameGold,`最后游戏在线时间` AS lastGameSeenAt FROM `商城用户` WHERE `SteamID`=? FOR UPDATE', [id]);
+        const accountRows = await tx.query('SELECT `商城币余额` AS balance FROM `商城用户` WHERE `SteamID`=? FOR UPDATE', [id]);
         const account = accountRows[0];
-        const onlineRows = await tx.query("SELECT p.steam_id AS steamId FROM online_player_snapshots p INNER JOIN server_monitor_samples s ON s.id=p.sample_id WHERE p.steam_id=? AND s.status='ok' AND s.player_query_ok=1 AND s.id=(SELECT MAX(id) FROM server_monitor_samples WHERE status='ok' AND player_query_ok=1) LIMIT 1", [id]);
-        if (!onlineRows[0]) throw new ServiceError('游戏角色必须在线才能兑换，请先进入游戏并等待在线状态同步', 409, 'PLAYER_OFFLINE');
         const duplicateRows = await tx.query('SELECT id,steam_id AS steamId,direction,input_amount AS inputAmount,output_amount AS outputAmount,rate_snapshot AS rateSnapshot,coin_delta AS coinDelta,gold_delta AS goldDelta,status,rcon_response AS rconResponse,error_message AS errorMessage FROM account_exchanges WHERE request_key=? FOR UPDATE', [requestKey]);
         if (duplicateRows[0]) return { existing: assertSameExchange(duplicateRows[0], id, value) };
 
-        const balance = Number(account.balance);
-        if (direction === 'coin_to_gold' && balance < inputAmount) throw new ServiceError('商城币余额不足', 409, 'INSUFFICIENT_BALANCE');
-        if (direction === 'gold_to_coin') {
-          if (account.gameGold === null || account.gameGold === undefined) throw new ServiceError('尚未获取游戏金条余额，请进入游戏并等待资产同步', 409, 'GAME_GOLD_UNAVAILABLE');
-          const reservedRows = await tx.query("SELECT COALESCE(SUM(input_amount),0) AS amount FROM account_exchanges WHERE steam_id=? AND direction='gold_to_coin' AND status IN ('executing','succeeded','uncertain') AND (completed_at IS NULL OR completed_at>?)", [id, account.lastGameSeenAt || new Date(0)]);
-          const availableGold = Math.floor(Number(account.gameGold) - Number(reservedRows[0]?.amount || 0));
-          if (availableGold < inputAmount) throw new ServiceError('游戏金条余额不足或已有兑换等待同步', 409, 'INSUFFICIENT_GAME_GOLD');
+        // The account lock serializes preparation across service instances. Keep the
+        // durable guard until settlement; monitoring timestamps cannot resolve it.
+        const activeRows = await tx.query("SELECT id,status FROM account_exchanges WHERE steam_id=? AND status IN ('pending','executing','uncertain') ORDER BY id LIMIT 1 FOR UPDATE", [id]);
+        if (activeRows[0]) {
+          if (activeRows[0].status === 'uncertain') throw new ServiceError('上一笔兑换结果待核查，请联系工作人员，暂时不能再次兑换', 409, 'EXCHANGE_PENDING_REVIEW');
+          throw new ServiceError('上一笔兑换正在处理中，请稍候再试', 409, 'EXCHANGE_IN_PROGRESS');
         }
+        const onlineRows = await tx.query("SELECT p.steam_id AS steamId FROM online_player_snapshots p INNER JOIN server_monitor_samples s ON s.id=p.sample_id WHERE p.steam_id=? AND s.status='ok' AND s.player_query_ok=1 AND s.id=(SELECT MAX(id) FROM server_monitor_samples WHERE status='ok' AND player_query_ok=1) LIMIT 1", [id]);
+        if (!onlineRows[0]) throw new ServiceError('游戏角色必须在线才能兑换，请先进入游戏并等待在线状态同步', 409, 'PLAYER_OFFLINE');
+
+        const balance = Number(account.balance);
+        if (!Number.isSafeInteger(balance + value.coinDelta)) throw new ServiceError('商城币余额超出安全范围', 500, 'BALANCE_OVERFLOW');
+        if (direction === 'coin_to_gold' && balance < inputAmount) throw new ServiceError('商城币余额不足', 409, 'INSUFFICIENT_BALANCE');
 
         const result = await tx.query("INSERT INTO account_exchanges (steam_id,request_key,direction,input_amount,output_amount,rate_snapshot,coin_delta,gold_delta,status,rcon_command) VALUES (?,?,?,?,?,?,?,?, 'executing',?)", [id, requestKey, direction, inputAmount, outputAmount, value.rate, value.coinDelta, value.goldDelta, command]);
         const balanceAfterReserve = direction === 'coin_to_gold' ? balance - inputAmount : balance;
@@ -917,17 +952,32 @@ export class CommerceService {
     if (prepared.existing) return prepared.existing;
 
     let response;
+    let commandStarted = false;
     try {
+      if (direction === 'gold_to_coin') {
+        let availableGold;
+        try {
+          // Read directly after reserving this exchange, bypassing periodic/player caches.
+          const economy = await rconClient.command(`QueryPlayerEconomy ${id}`, { retry: false });
+          assertExchangeRconResult(economy);
+          availableGold = parsePlayerEconomy(exchangeRconResponse(economy), id).gold;
+        } catch {
+          throw new ServiceError('暂时无法核实游戏金条余额，请稍后重试', 503, 'GAME_GOLD_UNAVAILABLE');
+        }
+        if (availableGold < inputAmount) throw new ServiceError('游戏金条余额不足', 409, 'INSUFFICIENT_GAME_GOLD');
+      }
+      commandStarted = true;
       const result = await rconClient.command(command, { retry: false });
       assertExchangeRconResult(result);
       response = exchangeText(result?.response ?? result);
     } catch (error) {
-      const uncertain = error?.uncertainDelivery === true;
+      // A transport error without delivery evidence may arrive after the game applied the command.
+      const uncertain = commandStarted && error?.uncertainDelivery !== false;
       const message = exchangeText(error?.message || 'RCON 命令执行失败');
       const failed = await this.db.transaction(async (tx) => {
+        const accountRows = await tx.query('SELECT `商城币余额` AS balance FROM `商城用户` WHERE `SteamID`=? FOR UPDATE', [id]);
         const exchangeRows = await tx.query('SELECT status FROM account_exchanges WHERE id=? FOR UPDATE', [prepared.exchangeId]);
         if (exchangeRows[0]?.status !== 'executing') return null;
-        const accountRows = await tx.query('SELECT `商城币余额` AS balance FROM `商城用户` WHERE `SteamID`=? FOR UPDATE', [id]);
         let balance = Number(accountRows[0].balance);
         if (!uncertain && direction === 'coin_to_gold') {
           balance += inputAmount;
@@ -938,12 +988,13 @@ export class CommerceService {
         return { ...value, id: prepared.exchangeId, status, balance, errorMessage: message };
       });
       if (uncertain) return exchangeResult(failed);
+      if (!commandStarted) throw error;
       throw new ServiceError(`游戏服兑换失败：${message}`, 502, 'RCON_EXCHANGE_FAILED');
     }
 
     return this.db.transaction(async (tx) => {
-      const exchangeRows = await tx.query('SELECT status FROM account_exchanges WHERE id=? FOR UPDATE', [prepared.exchangeId]);
       const accountRows = await tx.query('SELECT `商城币余额` AS balance FROM `商城用户` WHERE `SteamID`=? FOR UPDATE', [id]);
+      const exchangeRows = await tx.query('SELECT status FROM account_exchanges WHERE id=? FOR UPDATE', [prepared.exchangeId]);
       let balance = Number(accountRows[0].balance);
       if (exchangeRows[0]?.status !== 'executing') {
         const rows = await tx.query('SELECT id,steam_id AS steamId,direction,input_amount AS inputAmount,output_amount AS outputAmount,rate_snapshot AS rateSnapshot,coin_delta AS coinDelta,gold_delta AS goldDelta,status,rcon_response AS rconResponse,error_message AS errorMessage FROM account_exchanges WHERE id=?', [prepared.exchangeId]);
