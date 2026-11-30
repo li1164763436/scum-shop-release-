@@ -1,24 +1,24 @@
 {
   "schemaVersion": 2,
   "version": "1.0.1",
-  "releaseRevision": 29,
-  "releaseId": "1.0.1-r29",
+  "releaseRevision": 30,
+  "releaseId": "1.0.1-r30",
   "repository": {
     "format": "sha256-v1",
     "releaseBaseUrl": "https://update.scum0.cn/release-v1",
     "objectBaseUrl": "https://update.scum0.cn/release-v1/repository/objects",
     "indexUrl": "https://update.scum0.cn/release-v1/repository/index.json",
-    "manifestUrl": "https://update.scum0.cn/release-v1/repository/manifests/1.0.1-r29.json"
+    "manifestUrl": "https://update.scum0.cn/release-v1/repository/manifests/1.0.1-r30.json"
   },
   "files": [
     {
       "path": ".scum-release-manifest.json",
-      "url": "https://update.scum0.cn/release-v1/repository/objects/cf/cf169bccf83fb2a55f51a34a6a79cbfd40f4349be0a5ede76ad26518b09f6881",
+      "url": "https://update.scum0.cn/release-v1/repository/objects/77/77aa30f25f0a18668e773789188d62f25e6fed961b9d6840a73df0a824984deb",
       "urls": [
-        "https://update.scum0.cn/release-v1/repository/objects/cf/cf169bccf83fb2a55f51a34a6a79cbfd40f4349be0a5ede76ad26518b09f6881",
-        "https://raw.githubusercontent.com/li1164763436/scum-shop-release-/main/repository/objects/cf/cf169bccf83fb2a55f51a34a6a79cbfd40f4349be0a5ede76ad26518b09f6881"
+        "https://update.scum0.cn/release-v1/repository/objects/77/77aa30f25f0a18668e773789188d62f25e6fed961b9d6840a73df0a824984deb",
+        "https://raw.githubusercontent.com/li1164763436/scum-shop-release-/main/repository/objects/77/77aa30f25f0a18668e773789188d62f25e6fed961b9d6840a73df0a824984deb"
       ],
-      "sha256": "cf169bccf83fb2a55f51a34a6a79cbfd40f4349be0a5ede76ad26518b09f6881",
+      "sha256": "77aa30f25f0a18668e773789188d62f25e6fed961b9d6840a73df0a824984deb",
       "size": 328792
     },
     {
@@ -16153,12 +16153,12 @@
     },
     {
       "path": "package.json",
-      "url": "https://update.scum0.cn/release-v1/repository/objects/1f/1f8816b1d23f8a8aea43923d6c0f8128da1a7ee8c07b51619aebcd26ebe7c105",
+      "url": "https://update.scum0.cn/release-v1/repository/objects/6e/6ef531f2394bd9104c8e6799b94911ef982a97d251b404c515d72f435adc5533",
       "urls": [
-        "https://update.scum0.cn/release-v1/repository/objects/1f/1f8816b1d23f8a8aea43923d6c0f8128da1a7ee8c07b51619aebcd26ebe7c105",
-        "https://raw.githubusercontent.com/li1164763436/scum-shop-release-/main/repository/objects/1f/1f8816b1d23f8a8aea43923d6c0f8128da1a7ee8c07b51619aebcd26ebe7c105"
+        "https://update.scum0.cn/release-v1/repository/objects/6e/6ef531f2394bd9104c8e6799b94911ef982a97d251b404c515d72f435adc5533",
+        "https://raw.githubusercontent.com/li1164763436/scum-shop-release-/main/repository/objects/6e/6ef531f2394bd9104c8e6799b94911ef982a97d251b404c515d72f435adc5533"
       ],
-      "sha256": "1f8816b1d23f8a8aea43923d6c0f8128da1a7ee8c07b51619aebcd26ebe7c105",
+      "sha256": "6ef531f2394bd9104c8e6799b94911ef982a97d251b404c515d72f435adc5533",
       "size": 3117
     },
     {
@@ -17223,13 +17223,13 @@
     },
     {
       "path": "scripts/apply-version-update.ps1",
-      "url": "https://update.scum0.cn/release-v1/repository/objects/45/45ce5a9e20f68ff4079ec3709da07c05fc13216d680257675468862cadd8743c",
+      "url": "https://update.scum0.cn/release-v1/repository/objects/9c/9cce278566a85ec4caecfbc0a8dd2a2115f14fc19201b36e4202d92495464224",
       "urls": [
-        "https://update.scum0.cn/release-v1/repository/objects/45/45ce5a9e20f68ff4079ec3709da07c05fc13216d680257675468862cadd8743c",
-        "https://raw.githubusercontent.com/li1164763436/scum-shop-release-/main/repository/objects/45/45ce5a9e20f68ff4079ec3709da07c05fc13216d680257675468862cadd8743c"
+        "https://update.scum0.cn/release-v1/repository/objects/9c/9cce278566a85ec4caecfbc0a8dd2a2115f14fc19201b36e4202d92495464224",
+        "https://raw.githubusercontent.com/li1164763436/scum-shop-release-/main/repository/objects/9c/9cce278566a85ec4caecfbc0a8dd2a2115f14fc19201b36e4202d92495464224"
       ],
-      "sha256": "45ce5a9e20f68ff4079ec3709da07c05fc13216d680257675468862cadd8743c",
-      "size": 11587
+      "sha256": "9cce278566a85ec4caecfbc0a8dd2a2115f14fc19201b36e4202d92495464224",
+      "size": 11969
     },
     {
       "path": "scripts/audit-account-migration.js",
@@ -18003,13 +18003,13 @@
     },
     {
       "path": "src/app.js",
-      "url": "https://update.scum0.cn/release-v1/repository/objects/a1/a1eab759916aa292b4442aa2158e8e7a2b59e973072ade4e7811250e8186bc67",
+      "url": "https://update.scum0.cn/release-v1/repository/objects/a7/a7c640834f9ad7e903fb7b7698694659b30cc40e3955e85d6b7a594d1c6553cb",
       "urls": [
-        "https://update.scum0.cn/release-v1/repository/objects/a1/a1eab759916aa292b4442aa2158e8e7a2b59e973072ade4e7811250e8186bc67",
-        "https://raw.githubusercontent.com/li1164763436/scum-shop-release-/main/repository/objects/a1/a1eab759916aa292b4442aa2158e8e7a2b59e973072ade4e7811250e8186bc67"
+        "https://update.scum0.cn/release-v1/repository/objects/a7/a7c640834f9ad7e903fb7b7698694659b30cc40e3955e85d6b7a594d1c6553cb",
+        "https://raw.githubusercontent.com/li1164763436/scum-shop-release-/main/repository/objects/a7/a7c640834f9ad7e903fb7b7698694659b30cc40e3955e85d6b7a594d1c6553cb"
       ],
-      "sha256": "a1eab759916aa292b4442aa2158e8e7a2b59e973072ade4e7811250e8186bc67",
-      "size": 111596
+      "sha256": "a7c640834f9ad7e903fb7b7698694659b30cc40e3955e85d6b7a594d1c6553cb",
+      "size": 111451
     },
     {
       "path": "src/business-runtime.js",
@@ -18053,13 +18053,13 @@
     },
     {
       "path": "src/server.js",
-      "url": "https://update.scum0.cn/release-v1/repository/objects/7b/7b13c29912e3ded74a09c734bfabec06682e264229fd1ff9f1a6e5b0c3a2b7c3",
+      "url": "https://update.scum0.cn/release-v1/repository/objects/bf/bf063d06b7833890efbc055128bbd8dc7fff471fc479a46c55c3aac3f3e0de83",
       "urls": [
-        "https://update.scum0.cn/release-v1/repository/objects/7b/7b13c29912e3ded74a09c734bfabec06682e264229fd1ff9f1a6e5b0c3a2b7c3",
-        "https://raw.githubusercontent.com/li1164763436/scum-shop-release-/main/repository/objects/7b/7b13c29912e3ded74a09c734bfabec06682e264229fd1ff9f1a6e5b0c3a2b7c3"
+        "https://update.scum0.cn/release-v1/repository/objects/bf/bf063d06b7833890efbc055128bbd8dc7fff471fc479a46c55c3aac3f3e0de83",
+        "https://raw.githubusercontent.com/li1164763436/scum-shop-release-/main/repository/objects/bf/bf063d06b7833890efbc055128bbd8dc7fff471fc479a46c55c3aac3f3e0de83"
       ],
-      "sha256": "7b13c29912e3ded74a09c734bfabec06682e264229fd1ff9f1a6e5b0c3a2b7c3",
-      "size": 5641
+      "sha256": "bf063d06b7833890efbc055128bbd8dc7fff471fc479a46c55c3aac3f3e0de83",
+      "size": 5793
     },
     {
       "path": "src/services/account-schema-migration.js",
@@ -18593,13 +18593,13 @@
     },
     {
       "path": "src/services/runtime-host.js",
-      "url": "https://update.scum0.cn/release-v1/repository/objects/c5/c568ff39b51fee717ad03e1267bed6d9f4ea903e41d95653dae147a254dafa21",
+      "url": "https://update.scum0.cn/release-v1/repository/objects/61/61b72b77f6a82077ecf987c63900409a0a65850e38f58ebec57d0468672fb365",
       "urls": [
-        "https://update.scum0.cn/release-v1/repository/objects/c5/c568ff39b51fee717ad03e1267bed6d9f4ea903e41d95653dae147a254dafa21",
-        "https://raw.githubusercontent.com/li1164763436/scum-shop-release-/main/repository/objects/c5/c568ff39b51fee717ad03e1267bed6d9f4ea903e41d95653dae147a254dafa21"
+        "https://update.scum0.cn/release-v1/repository/objects/61/61b72b77f6a82077ecf987c63900409a0a65850e38f58ebec57d0468672fb365",
+        "https://raw.githubusercontent.com/li1164763436/scum-shop-release-/main/repository/objects/61/61b72b77f6a82077ecf987c63900409a0a65850e38f58ebec57d0468672fb365"
       ],
-      "sha256": "c568ff39b51fee717ad03e1267bed6d9f4ea903e41d95653dae147a254dafa21",
-      "size": 8323
+      "sha256": "61b72b77f6a82077ecf987c63900409a0a65850e38f58ebec57d0468672fb365",
+      "size": 8234
     },
     {
       "path": "src/services/schema.js",
@@ -19033,13 +19033,13 @@
     },
     {
       "path": "src/services/windows-service-startup.js",
-      "url": "https://update.scum0.cn/release-v1/repository/objects/4b/4b67ddc454786a9ea0e2eb7dbff1babaff943b73aac821d2127517d3f91e0dca",
+      "url": "https://update.scum0.cn/release-v1/repository/objects/95/9509683e303241bd9fe7523f567e653fc7db8009eb31f4c95af8301551b13351",
       "urls": [
-        "https://update.scum0.cn/release-v1/repository/objects/4b/4b67ddc454786a9ea0e2eb7dbff1babaff943b73aac821d2127517d3f91e0dca",
-        "https://raw.githubusercontent.com/li1164763436/scum-shop-release-/main/repository/objects/4b/4b67ddc454786a9ea0e2eb7dbff1babaff943b73aac821d2127517d3f91e0dca"
+        "https://update.scum0.cn/release-v1/repository/objects/95/9509683e303241bd9fe7523f567e653fc7db8009eb31f4c95af8301551b13351",
+        "https://raw.githubusercontent.com/li1164763436/scum-shop-release-/main/repository/objects/95/9509683e303241bd9fe7523f567e653fc7db8009eb31f4c95af8301551b13351"
       ],
-      "sha256": "4b67ddc454786a9ea0e2eb7dbff1babaff943b73aac821d2127517d3f91e0dca",
-      "size": 1077
+      "sha256": "9509683e303241bd9fe7523f567e653fc7db8009eb31f4c95af8301551b13351",
+      "size": 2251
     },
     {
       "path": "src/utils/redactor.js",
@@ -19101,7 +19101,7 @@
     ]
   },
   "notes": [
-    "累计公告调度、移动端布局、RCON 安全与会员消费制更新"
+    "Restore bundled MySQL before application startup after online updates,Revalidate storefront assets after online updates,Fix membership consumption quota and rolling-period evaluation"
   ],
   "notices": [
     "日常在线更新只下载本地校验码不一致的对象，校验码一致的文件不会重复下载。",
@@ -19111,9 +19111,9 @@
     "发布顺序固定为对象、版本清单、完整版 ZIP、version.json，任何校验失败都不会切换正式版本。"
   ],
   "full": {
-    "url": "https://update.scum0.cn/release-v1/full/scum-shop-1.0.1-r29.zip",
-    "sha256": "65de3c839ad813b8743eb9977fb7e5c215ebf0f3e43cbe9a7339b8daabad8787",
-    "size": 57431366,
+    "url": "https://update.scum0.cn/release-v1/full/scum-shop-1.0.1-r30.zip",
+    "sha256": "78935db12e90a90c5b7e9235e6795e05c1cd783bbbffc6865da716daed11786b",
+    "size": 57432840,
     "fileCount": 1905,
     "purpose": "fresh-install-or-repair"
   }

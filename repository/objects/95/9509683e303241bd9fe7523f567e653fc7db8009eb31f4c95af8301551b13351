@@ -1,0 +1,48 @@
+import { execFileSync } from 'node:child_process';
+
+const SERVICE_NAMES = Object.freeze(['ScumRconMySQL', 'ScumRconBridge', 'ScumRconApp']);
+
+export function ensureBundledDatabaseServiceRunning({ logger, database, platform = process.platform, run = execFileSync } = {}) {
+  const host = String(database?.host || '').trim().toLowerCase();
+  if (database && (!['127.0.0.1', 'localhost', '::1'].includes(host) || Number(database.port) !== 3307)) return { exists: false, started: false };
+  if (platform !== 'win32') return { exists: false, started: false };
+  let query;
+  try {
+    query = String(run('sc.exe', ['query', 'ScumRconMySQL'], { windowsHide: true, encoding: 'utf8' }));
+  } catch {
+    return { exists: false, started: false };
+  }
+  if (/STATE\s*:\s*4\b/i.test(query)) return { exists: true, started: false };
+  try {
+    run('sc.exe', ['start', 'ScumRconMySQL'], { windowsHide: true, stdio: 'ignore' });
+    logger?.info?.('商城数据库服务已随应用恢复启动', { component: 'service-startup', service: 'ScumRconMySQL' });
+    return { exists: true, started: true };
+  } catch (error) {
+    logger?.warn?.('商城数据库服务未能随应用恢复启动', { component: 'service-startup', service: 'ScumRconMySQL', error: error?.message });
+    return { exists: true, started: false };
+  }
+}
+
+export function enforceManualServiceStartup({ logger, platform = process.platform, run = execFileSync } = {}) {
+  if (platform !== 'win32') return { updated: [], skipped: [...SERVICE_NAMES] };
+  const updated = [];
+  const skipped = [];
+  for (const name of SERVICE_NAMES) {
+    try {
+      run('sc.exe', ['query', name], { windowsHide: true, stdio: 'ignore' });
+    } catch {
+      skipped.push(name);
+      continue;
+    }
+    try {
+      run('sc.exe', ['config', name, 'start=', 'demand'], { windowsHide: true, stdio: 'ignore' });
+      updated.push(name);
+    } catch (error) {
+      logger?.warn?.('无法将商城 Windows 服务设为手动启动', { component: 'service-startup', service: name, error: error?.message });
+    }
+  }
+  if (updated.length) logger?.info?.('商城 Windows 服务已设为手动启动', { component: 'service-startup', services: updated });
+  return { updated, skipped };
+}
+
+export { SERVICE_NAMES };
