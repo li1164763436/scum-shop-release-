@@ -1,0 +1,180 @@
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import process from 'node:process';
+import { fileURLToPath } from 'node:url';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+function git(args) {
+  return execFileSync('git', ['-c', 'core.quotepath=false', ...args], {
+    cwd: root,
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe']
+  }).trim();
+}
+
+function lines(value) {
+  return value ? value.split(/\r?\n/).map((item) => item.trim()).filter(Boolean) : [];
+}
+
+function normalize(file) {
+  return file.replaceAll('\\', '/');
+}
+
+function getChangedFiles() {
+  const baseArgIndex = process.argv.indexOf('--base');
+  const base = baseArgIndex >= 0 ? process.argv[baseArgIndex + 1] : process.env.DOCS_CHECK_BASE;
+  const changed = new Set();
+
+  if (base) {
+    for (const file of lines(git(['diff', '--name-only', '--diff-filter=ACMRD', `${base}...HEAD`]))) {
+      changed.add(normalize(file));
+    }
+  }
+
+  for (const file of lines(git(['diff', '--name-only', '--diff-filter=ACMRD', 'HEAD']))) {
+    changed.add(normalize(file));
+  }
+  for (const file of lines(git(['ls-files', '--others', '--exclude-standard']))) {
+    changed.add(normalize(file));
+  }
+
+  return changed;
+}
+
+function getMarkdownFiles() {
+  const files = new Set([
+    ...lines(git(['ls-files', '*.md'])),
+    ...lines(git(['ls-files', '--others', '--exclude-standard', '*.md']))
+  ]);
+  return [...files]
+    .map(normalize)
+    .filter((file) => !file.includes('/node_modules/') && fs.existsSync(path.join(root, file)));
+}
+
+function validateMarkdownLinks(markdownFiles) {
+  const failures = [];
+  const linkPattern = /!?\[[^\]]*\]\(([^)]+)\)/g;
+
+  for (const file of markdownFiles) {
+    const absolute = path.join(root, file);
+    const content = fs.readFileSync(absolute, 'utf8')
+      .replace(/```[\s\S]*?```/g, '')
+      .replace(/~~~[\s\S]*?~~~/g, '')
+      .replace(/`[^`\r\n]*`/g, '');
+    for (const match of content.matchAll(linkPattern)) {
+      let destination = match[1].trim();
+      if (destination.startsWith('<') && destination.endsWith('>')) {
+        destination = destination.slice(1, -1);
+      }
+      destination = destination.split(/\s+["']/)[0];
+      if (!destination || destination.startsWith('#') || /^(?:https?:|mailto:)/i.test(destination)) {
+        continue;
+      }
+
+      let relativePath;
+      try {
+        relativePath = decodeURIComponent(destination.split('#')[0]);
+      } catch {
+        failures.push(`${file}: 链接包含无效 URL 编码: ${destination}`);
+        continue;
+      }
+      const target = path.resolve(path.dirname(absolute), relativePath);
+      if (!fs.existsSync(target)) {
+        failures.push(`${file}: 链接目标不存在: ${destination}`);
+      }
+    }
+  }
+
+  return failures;
+}
+
+function isSourceChange(file) {
+  return !file.endsWith('.md');
+}
+
+function validateDocumentationSync(changed) {
+  const failures = [];
+  const sourceFiles = [...changed].filter(isSourceChange);
+  if (sourceFiles.length === 0) return failures;
+
+  if (!changed.has('CHANGELOG.md')) {
+    failures.push('源码、脚本、测试或配置已修改，但 CHANGELOG.md 未同步。');
+  }
+
+  const rules = [
+    {
+      name: '测试基础设施',
+      matches: (file) => file.startsWith('test/'),
+      required: ['test/README.md']
+    },
+    {
+      name: '启动器',
+      matches: (file) => file.startsWith('launcher/'),
+      required: ['launcher/README.md']
+    },
+    {
+      name: '固定更新器',
+      matches: (file) => file.startsWith('updater/') || file === 'src/services/version-update-service.js',
+      required: ['installer/UPDATE-REPOSITORY.md', 'installer/INSTALLER.md']
+    },
+    {
+      name: '安装与发布工具',
+      matches: (file) => file.startsWith('installer/'),
+      requiredAny: ['installer/INSTALLER.md', 'installer/UPDATE-REPOSITORY.md', 'installer/ONLINE-UPDATE-ACCEPTANCE.md']
+    },
+    {
+      name: '原生组件与安装资源',
+      matches: (file) => file.startsWith('native/') || file.startsWith('resources/'),
+      required: ['installer/INSTALLER.md', 'installer/UPDATE-REPOSITORY.md']
+    },
+    {
+      name: '域名网关',
+      matches: (file) => file.startsWith('domain-gateway/'),
+      required: ['domain-gateway/README.md']
+    },
+    {
+      name: '授权服务',
+      matches: (file) => file.startsWith('license-server/'),
+      required: ['README.md']
+    },
+    {
+      name: '数据库变更',
+      matches: (file) => /(?:database|schema|migration|backup|restore)/i.test(file),
+      required: ['docs/runbooks/DATABASE-CHANGE.md']
+    },
+    {
+      name: '公共配置、命令与依赖',
+      matches: (file) => file.startsWith('data/') || !file.includes('/'),
+      required: ['README.md', 'docs/DEVELOPMENT-WORKFLOW.md']
+    }
+  ];
+
+  for (const rule of rules) {
+    if (!sourceFiles.some(rule.matches)) continue;
+    for (const required of rule.required ?? []) {
+      if (!changed.has(required)) failures.push(`${rule.name}发生修改，但 ${required} 未同步。`);
+    }
+    if (rule.requiredAny && !rule.requiredAny.some((file) => changed.has(file))) {
+      failures.push(`${rule.name}发生修改，但未同步领域文档（${rule.requiredAny.join(' / ')}）。`);
+    }
+  }
+
+  return failures;
+}
+
+const markdownFiles = getMarkdownFiles();
+const changedFiles = getChangedFiles();
+const failures = [
+  ...validateMarkdownLinks(markdownFiles),
+  ...validateDocumentationSync(changedFiles)
+];
+
+if (failures.length > 0) {
+  console.error('文档检查失败：');
+  for (const failure of failures) console.error(`- ${failure}`);
+  process.exitCode = 1;
+} else {
+  console.log(`文档检查通过：${markdownFiles.length} 个项目 Markdown，${changedFiles.size} 个当前变更文件。`);
+}

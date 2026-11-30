@@ -1,0 +1,54 @@
+const COMMAND_DESCRIPTIONS = new Map([
+  ['status', '检查游戏服务连接'],
+  ['listplayers', '查询当前在线玩家列表'],
+  ['playercount', '查询当前在线人数'],
+  ['findplayer', '查找在线玩家'],
+  ['queryplayereconomy', '查询玩家经济数据'],
+  ['queryplayerlocation', '查询玩家位置'],
+  ['queryplayervehicle', '查询玩家载具'],
+  ['queryvehiclelocation', '查询载具位置'],
+  ['help', '检查插件功能能力'],
+  ['querysaveditemowner', '验证云仓物品归属'],
+  ['removesavedowneditem', '移除云仓物品'],
+  ['spawnitemforplayer', '向玩家发放物品'],
+  ['spawnitem', '在玩家位置生成物品'],
+  ['spawnvehicle', '在玩家位置生成载具'],
+  ['spawnarmednpc', '在玩家位置生成武装角色'],
+  ['spawnzombie', '在玩家位置生成丧尸'],
+  ['spawnanimal', '在玩家位置生成动物'],
+  ['sendchat', '发送游戏消息'],
+  ['announce', '发送全服公告'],
+  ['teleportplayertocoordinates', '执行玩家传送'],
+  ['teleportownedvehicletoterritoryflag', '执行载具领地传送'],
+  ['teleportownedvehicletoplayer', '执行载具玩家传送'],
+  ['teleportownedvehicletocoordinates', '执行载具坐标传送'],
+  ['kickplayer', '踢出在线玩家'],
+  ['kick', '踢出在线玩家'],
+  ['banplayer', '封禁在线玩家'],
+  ['ban', '封禁在线玩家'],
+  ['unbanplayer', '解除玩家封禁'],
+  ['unban', '解除玩家封禁'],
+  ['listflags', '查询领地旗列表']
+]);
+const OPERATION_DESCRIPTIONS = new Set(COMMAND_DESCRIPTIONS.values());
+
+export function rconCommandName(command) {
+  return String(command || '').trim().split(/\s+/)[0] || '未知命令';
+}
+
+export function describeRconCommand(command) {
+  const commandName = rconCommandName(command);
+  const normalized = commandName.replace(/^#/, '').toLowerCase();
+  return COMMAND_DESCRIPTIONS.get(normalized) || '执行受控游戏操作';
+}
+
+export function normalizeRconOperation(operation) {
+  const value = String(operation || '').trim();
+  return OPERATION_DESCRIPTIONS.has(value) ? value : '执行受控游戏操作';
+}
+
+export function formatRconAccessMessage(command, status, errorCode) {
+  if (errorCode === 'RCON_OFFLINE') return '游戏服务器离线，RCON 功能已统一暂停';
+  const result = status === 'success' ? '成功' : '失败';
+  return `${describeRconCommand(command)}${result}`;
+}

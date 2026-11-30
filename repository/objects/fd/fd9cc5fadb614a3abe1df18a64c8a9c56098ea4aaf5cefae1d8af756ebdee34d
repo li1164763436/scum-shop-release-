@@ -1,0 +1,13 @@
+<section class="page inner-page" id="page-membership">
+      <header class="inner-heading"><p class="overline"><span></span> 会员中心</p><h1>会员中心</h1><p>查看会员等级权益与专属福利。</p></header>
+      <section class="membership-consumption-overview" id="membershipConsumptionOverview" hidden>
+        <div><span>周期有效消费</span><strong id="membershipConsumptionTotal">0</strong><small>商城币</small></div>
+        <div><span>当前等级</span><strong id="membershipConsumptionLevel">0 级</strong><small id="membershipConsumptionTitle">普通玩家</small></div>
+        <div><span>下一等级</span><strong id="membershipConsumptionNext">--</strong><small id="membershipConsumptionRemaining">登录后查看进度</small></div>
+        <div class="membership-consumption-progress"><span><i id="membershipConsumptionProgress"></i></span><em id="membershipConsumptionPercent">0%</em></div>
+      </section>
+      <section class="membership-levels-section">
+        <div class="membership-levels-grid" id="membershipLevelsGrid">
+          <div class="empty-row"><strong>正在读取会员信息...</strong><small>正在连接会员服务</small></div>
+        </div>
+      </section>

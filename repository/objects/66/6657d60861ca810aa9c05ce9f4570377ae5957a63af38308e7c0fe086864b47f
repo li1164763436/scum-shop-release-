@@ -1,0 +1,143 @@
+/* Activity page-specific styles are scoped here; shared visual rules remain in ../styles.css. */
+
+@media (max-width: 680px) {
+  #page-activity {
+    min-width: 0;
+    padding-right: 14px;
+    padding-left: 14px;
+  }
+
+  #page-activity .activity-subnav {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    margin-top: -12px;
+    margin-bottom: 28px;
+  }
+
+  #page-activity .activity-tab {
+    width: 100%;
+    min-width: 0;
+    height: 44px;
+    padding: 0 8px;
+    letter-spacing: 0;
+  }
+
+  #page-activity .cloud-warehouse-panel {
+    min-width: 0;
+    padding: 12px;
+    gap: 12px;
+  }
+
+  #page-activity .cloud-warehouse-head {
+    padding: 4px 2px 14px;
+  }
+
+  #page-activity .cloud-mode-tabs button {
+    min-width: 0;
+    min-height: 70px;
+    padding: 9px 10px;
+    display: grid;
+    grid-template-columns: 32px minmax(0, 1fr);
+    gap: 2px 8px;
+    font-size: 16px;
+  }
+
+  #page-activity .cloud-mode-tabs button::before {
+    grid-row: 1 / span 2;
+    width: 32px;
+    height: 32px;
+    font-size: 18px;
+  }
+
+  #page-activity .cloud-mode-tabs button span {
+    display: none;
+  }
+
+  #page-activity .cloud-mode-tabs button b {
+    min-width: 0;
+    margin-left: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  #page-activity .cloud-warehouse-route {
+    grid-template-columns: 1fr;
+  }
+
+  #page-activity .cloud-warehouse-route article {
+    min-width: 0;
+    padding: 12px 13px;
+  }
+
+  #page-activity .cloud-workspace,
+  #page-activity .cloud-list-panel,
+  #page-activity .cloud-market-empty,
+  #page-activity .cloud-market-orders {
+    min-width: 0;
+  }
+
+  #page-activity .cloud-workspace {
+    padding: 12px;
+  }
+
+  #page-activity .cloud-workspace-heading,
+  #page-activity .cloud-list-heading,
+  #page-activity .cloud-market-toolbar {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  #page-activity .cloud-workspace-heading > div {
+    min-width: 0;
+    flex-wrap: wrap;
+  }
+
+  #page-activity .cloud-workspace-heading > .button,
+  #page-activity .cloud-inventory-search,
+  #page-activity .cloud-market-filters {
+    width: 100%;
+  }
+
+  #page-activity .cloud-capacity-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  #page-activity .cloud-capacity-grid article {
+    min-width: 0;
+    padding: 14px;
+  }
+
+  #page-activity .cloud-inventory-search,
+  #page-activity .cloud-market-filters {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  #page-activity .cloud-inventory-search input,
+  #page-activity .cloud-market-filters label {
+    min-width: 0;
+  }
+
+  #page-activity .cloud-market-filters label {
+    grid-column: 1 / -1;
+  }
+
+  #page-activity .cloud-list-table,
+  #page-activity .cloud-market-table {
+    max-width: 100%;
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+    scrollbar-gutter: stable;
+  }
+}
+
+@media (max-width: 400px) {
+  #page-activity .activity-subnav {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  #page-activity .cloud-capacity-grid {
+    grid-template-columns: 1fr;
+  }
+}

@@ -1,0 +1,55 @@
+const CONSUMPTION_TOTAL_SQL = `SELECT COALESCE(SUM(-l.amount),0) AS total
+FROM coin_ledger l
+WHERE l.steam_id=? AND l.amount<>0 AND (? IS NULL OR l.created_at>=DATE_SUB(CURRENT_TIMESTAMP(3),INTERVAL ? DAY)) AND (
+  (l.type='order_purchase' AND EXISTS (SELECT 1 FROM orders o WHERE o.id=CAST(l.reference_id AS UNSIGNED) AND o.steam_id=l.steam_id AND o.source='shop' AND o.status='completed'))
+  OR (l.type='gift_purchase' AND EXISTS (SELECT 1 FROM gift_claims g JOIN orders o ON o.id=g.order_id WHERE g.id=CAST(l.reference_id AS UNSIGNED) AND g.steam_id=l.steam_id AND o.status='completed'))
+  OR (l.type='lottery_purchase' AND EXISTS (SELECT 1 FROM lottery_batches b JOIN orders o ON o.id=b.order_id WHERE b.id=CAST(l.reference_id AS UNSIGNED) AND b.steam_id=l.steam_id AND o.status='completed'))
+  OR (l.type='teleport_charge' AND EXISTS (SELECT 1 FROM \`传送执行记录\` t WHERE t.\`记录编号\`=CAST(l.reference_id AS UNSIGNED) AND t.\`发起玩家SteamID\`=l.steam_id AND t.\`执行状态\`='completed'))
+  OR l.type IN ('vehicle_insurance_purchase','cloud_pass_buy','chat_reply_purchase','cloud_withdraw_fee','cloud_withdraw_refund')
+  OR (l.type='character_growth_purchase' AND EXISTS (SELECT 1 FROM character_growth_purchases c WHERE c.id=CAST(l.reference_id AS UNSIGNED) AND c.steam_id=l.steam_id AND c.status='completed'))
+)`;
+
+export async function membershipConsumptionTotal(query, steamId, periodDays = null) {
+  const days = periodDays === null ? null : Number(periodDays);
+  const row = (await query.query(CONSUMPTION_TOTAL_SQL, [String(steamId), days, days]))[0];
+  return Math.max(0, Number(row?.total || 0));
+}
+
+export async function membershipConsumptionEligibility(query, steamId) {
+  const strategies = await query.query('SELECT level,title,upgrade_spend AS upgradeSpend,period_days AS periodDays FROM membership_strategies WHERE enabled=1 AND level>0 ORDER BY level');
+  const periods = [...new Set(strategies.map((item) => Number(item.periodDays)))];
+  const totals = new Map(await Promise.all(periods.map(async (days) => [days, await membershipConsumptionTotal(query, steamId, days)])));
+  const details = strategies.map((item) => ({ ...item, level: Number(item.level), upgradeSpend: Number(item.upgradeSpend), periodDays: Number(item.periodDays), periodSpent: totals.get(Number(item.periodDays)) || 0 }));
+  const eligible = details.filter((item) => item.periodSpent >= item.upgradeSpend).at(-1) || null;
+  return { strategies: details, eligible };
+}
+
+export async function applyMembershipConsumptionUpgrade(tx, steamId, referenceType = 'consumption', referenceId = null) {
+  const policy = (await tx.query('SELECT consumption_upgrade_enabled AS enabled,upgrade_gift_enabled AS giftEnabled,upgrade_gift_amount AS giftAmount FROM membership_policy WHERE id=1'))[0];
+  if (!policy?.enabled) return null;
+
+  const user = (await tx.query('SELECT `商城用户编号` AS id,`会员等级` AS memberLevel,`会员到期时间` AS memberExpiresAt FROM `商城用户` WHERE `SteamID`=? FOR UPDATE', [String(steamId)]))[0];
+  if (!user) return null;
+
+  const { eligible: target } = await membershipConsumptionEligibility(tx, steamId);
+  const activeLevel = Number(user.memberLevel || 0) > 0 && user.memberExpiresAt && new Date(user.memberExpiresAt).getTime() > Date.now() ? Number(user.memberLevel) : 0;
+  if (!target || Number(target.level) <= activeLevel) return { totalSpent: target?.periodSpent || 0, memberLevel: activeLevel, upgraded: false };
+
+  const gift = policy.giftEnabled ? Number(policy.giftAmount || 0) : 0;
+  const expiresAt = new Date(Date.now() + Number(target.periodDays) * 86400000);
+  await tx.query('UPDATE `商城用户` SET `会员等级`=?,`会员到期时间`=?,`商城币余额`=`商城币余额`+? WHERE `商城用户编号`=?', [target.level, expiresAt, gift, user.id]);
+  await tx.query('INSERT INTO membership_change_logs (steam_id,old_level,new_level,old_expires_at,new_expires_at,reason,operator) VALUES (?,?,?,?,?,?,?)', [String(steamId), activeLevel, target.level, user.memberExpiresAt || null, expiresAt, `最近 ${target.periodDays} 天有效消费自动升级`, 'system']);
+  if (gift > 0) {
+    const balance = Number((await tx.query('SELECT `商城币余额` AS balance FROM `商城用户` WHERE `SteamID`=?', [String(steamId)]))[0]?.balance || 0);
+    await tx.query("INSERT INTO coin_ledger (steam_id,amount,balance_after,type,reference_type,reference_id,note) VALUES (?,?,?,'membership_upgrade_gift',?,?,?)", [String(steamId), gift, balance, referenceType, referenceId === null ? null : String(referenceId), '消费升级赠送']);
+  }
+  return { totalSpent: target.periodSpent, periodDays: target.periodDays, memberLevel: Number(target.level), memberExpiresAt: expiresAt, upgraded: true };
+}
+
+export async function tryApplyMembershipConsumptionUpgrade(tx, steamId, referenceType = 'consumption', referenceId = null) {
+  try {
+    return await applyMembershipConsumptionUpgrade(tx, steamId, referenceType, referenceId);
+  } catch {
+    return null;
+  }
+}

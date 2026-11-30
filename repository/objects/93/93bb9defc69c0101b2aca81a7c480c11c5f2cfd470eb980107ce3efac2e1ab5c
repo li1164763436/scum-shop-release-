@@ -1,0 +1,14 @@
+/* Membership page-specific styles are scoped here; shared visual rules remain in ../styles.css. */
+#page-membership .membership-consumption-overview{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) minmax(220px,1.2fr);gap:1px;margin:0 0 12px;border:1px solid #303430;background:#303430}
+#page-membership .membership-consumption-overview[hidden]{display:none}
+#page-membership .membership-consumption-overview>div{min-width:0;padding:16px 18px;background:#121513}
+#page-membership .membership-consumption-overview span,#page-membership .membership-consumption-overview small{display:block;color:#8d968e;font-size:11px}
+#page-membership .membership-consumption-overview strong{display:block;margin:5px 0;color:#f0f3ef;font-size:20px}
+#page-membership .membership-consumption-progress{display:grid;align-content:center;grid-template-columns:minmax(0,1fr) 42px;gap:10px}
+#page-membership .membership-consumption-progress>span{height:8px;overflow:hidden;border:1px solid #454b45;background:#090b0a}
+#page-membership .membership-consumption-progress i{display:block;width:0;height:100%;background:#bfd62f;transition:width .25s ease}
+#page-membership .membership-consumption-progress em{color:#bfd62f;font-style:normal;font-weight:800;text-align:right}
+#page-membership .membership-level-card.reached{border-color:#71811d}
+#page-membership .membership-upgrade-state{position:relative;margin-top:8px;padding:10px;border:1px solid #3d443a;color:#bfd62f;font-size:11px;font-weight:800;text-align:center}
+@media(max-width:900px){#page-membership .membership-consumption-overview{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){#page-membership .membership-consumption-overview{grid-template-columns:1fr}}

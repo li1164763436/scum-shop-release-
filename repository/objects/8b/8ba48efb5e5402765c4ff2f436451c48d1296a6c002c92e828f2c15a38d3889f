@@ -1,0 +1,107 @@
+/* Account and order page-specific styles are scoped here; shared visual rules remain in ../styles.css. */
+
+@media (max-width: 680px) {
+  #page-account {
+    min-width: 0;
+    padding-right: 14px;
+    padding-left: 14px;
+  }
+
+  #page-account .account-subnav {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    overflow: visible;
+    margin-top: -12px;
+    margin-bottom: 22px;
+  }
+
+  #page-account .account-subnav button {
+    width: 100%;
+    min-width: 0;
+    height: 44px;
+    padding: 0 8px;
+  }
+
+  #page-account #accountProfileSection {
+    min-width: 0;
+    padding: 10px;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  #page-account #accountProfileSection > .profile-shell-heading {
+    padding: 6px 10px 16px;
+  }
+
+  #page-account #accountProfileSection > .profile-overview-box,
+  #page-account #accountProfileSection .identity-grid,
+  #page-account #accountProfileSection .game-asset-grid {
+    width: 100%;
+    min-width: 0;
+  }
+
+  #page-account #accountProfileSection .identity-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+
+  #page-account #accountProfileSection .identity-card,
+  #page-account #accountProfileSection .balance-card {
+    min-height: 138px;
+    padding: 20px;
+  }
+
+  #page-account #accountProfileSection .identity-field {
+    display: grid;
+    gap: 3px;
+    margin-top: 13px;
+  }
+
+  #page-account #accountProfileSection .identity-field strong,
+  #page-account #accountProfileSection .identity-card code {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  #page-account #accountProfileSection .balance-card strong {
+    margin-top: 14px;
+    font-size: 42px;
+  }
+
+  #page-account #accountProfileSection .game-asset-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  #page-account #accountProfileSection .game-asset-grid article {
+    min-width: 0;
+    min-height: 126px;
+    padding: 18px;
+  }
+
+  #page-account #accountProfileSection .game-asset-grid strong {
+    max-width: 100%;
+    margin-top: 12px;
+    font-size: 32px;
+    overflow-wrap: anywhere;
+  }
+
+  #page-account #accountProfileSection .profile-data-heading {
+    padding: 16px 18px;
+  }
+
+  #page-account #accountProfileSection .attribute-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  #page-account .profile-reward-card {
+    min-width: 0;
+  }
+}
+
+@media (max-width: 380px) {
+  #page-account #accountProfileSection .game-asset-grid,
+  #page-account #accountProfileSection .attribute-grid,
+  #page-account .profile-reward-card .reward-stat-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
