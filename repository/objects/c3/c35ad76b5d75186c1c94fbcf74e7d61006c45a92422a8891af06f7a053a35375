@@ -1,0 +1,507 @@
+const LOCALIZATION_VERSION = 1;
+const STATE_TABLE = '数据库中文化状态';
+const CHECK_BACKUP_TABLE = '数据库中文化检查约束备份';
+const MAPPING_TABLE = '数据库中文化映射';
+
+const TECHNICAL_IDENTIFIER_COLUMNS = new Set(['SteamID']);
+
+const COLUMN_NAME_OVERRIDES = {
+  type_code: '类型代码',
+  display_name: '显示名称',
+  sort_order: '排序序号',
+  item_code: '物品代码',
+  item_name: '物品名称',
+  purchase_type: '购买类型',
+  target_json: '目标数据',
+  total_price: '总价',
+  open_enabled: '开放购买启用',
+  consumption_upgrade_enabled: '消费升级启用',
+  renewal_enabled: '续费启用',
+  renewal_price_strategy: '续费价格策略',
+  renewal_gift_enabled: '续费赠送启用',
+  renewal_discount: '续费折扣',
+  renewal_fixed_price: '续费固定价格',
+  upgrade_strategy: '升级策略',
+  upgrade_expiry_strategy: '升级到期策略',
+  upgrade_gift_enabled: '升级赠送启用',
+  upgrade_gift_amount: '升级赠送数量',
+  lower_level_purchase: '低等级购买策略',
+  parent_name: '父分类名称',
+  next_reset_at: '下次重置时间',
+  reset_cycle: '重置周期',
+  money: '游戏货币',
+  gold: '游戏金条',
+  ends_at: '结束时间',
+  current_version_id: '当前版本编号',
+  auto_volume_max: '自动成交量上限',
+  max_price: '最高价格',
+  simulated_volume_quantity: '模拟成交数量',
+  simulated_volume_amount: '模拟成交金额',
+  simulated_volume_change_bps: '模拟成交变化基点',
+  source_item_id: '来源物品编号',
+  reserved_quantity: '预留数量',
+  item_health: '物品耐久度',
+  item_max_health: '物品最大耐久度',
+  item_dirtiness: '物品脏污度',
+  item_uses: '物品剩余使用次数',
+  item_max_uses: '物品最大使用次数',
+  item_max_quantity: '物品最大堆叠数量',
+  item_stackable: '物品是否可堆叠',
+  item_radiation_amount: '物品辐射量',
+  item_weight: '物品重量',
+  item_water_weight: '物品含水重量',
+  item_external_weight: '物品外部重量',
+  item_total_weight: '物品总重量',
+  item_xml_base64: '物品XML数据',
+  item_body_damage_base64: '物品损伤数据',
+  item_snapshot_json: '物品快照数据',
+  inventory_id: '库存编号',
+  seller_steam_id: '卖家SteamID',
+  buyer_steam_id: '买家SteamID',
+  remaining_quantity: '剩余数量',
+  seller_net: '卖家净收入',
+  buyer_balance_after: '买家交易后余额',
+  seller_balance_after: '卖家交易后余额',
+  listing_id: '挂单编号',
+  trigger_text: '触发文本',
+  response_text: '回复文本',
+  verb: '命令动词',
+  command_text: '命令文本',
+  subcategory: '子分类',
+  description_zh: '中文说明',
+  description_en: '英文说明',
+  usage_text: '用法文本',
+  usage_zh: '中文用法',
+  executor_level: '执行者等级',
+  execution_side: '执行端',
+  scope_json: '适用范围数据',
+  arguments_json: '参数数据',
+  examples_json: '示例数据',
+  notes_zh_json: '中文备注数据',
+  audit_json: '审计数据',
+  raw_json: '原始数据',
+  source_url: '来源网址',
+  source_build: '来源版本',
+  source_audited_at: '来源审计时间',
+  imported_at: '导入时间',
+  minimum_fee: '最低手续费',
+  luck_growth: '幸运成长值',
+  stock_quantity: '库存总量',
+  stock_remaining: '剩余库存',
+  countdown_marks_json: '倒计时节点数据',
+  announcement_template: '公告模板',
+  recovery_success_threshold: '恢复成功阈值',
+  max_uses: '最大使用次数',
+  code_plain: '兑换码明文',
+  product_items_json: '商品项目数据',
+  physical_name: '物理名称',
+  chinese_name: '中文名称',
+  category_name: '分类名称',
+  purpose: '用途说明',
+  object_type: '对象类型',
+  table_name: '表名称',
+  object_name: '对象名称',
+  comment_text: '备注内容'
+};
+
+const MIGRATION_OWNED_TABLES = new Set([
+  '玩家账户_账号合并备份',
+  '商城登录账户_账号合并备份',
+  '账号表合并迁移状态',
+  '账号表合并外键记录',
+  '商城用户_合并中间表'
+]);
+
+const EXISTING_COMPATIBILITY_TABLES = new Set([
+  'vehicles',
+  'vehicle_insurance_strategies',
+  'vehicle_insurance',
+  'vehicle_insurance_purchases',
+  'vehicle_insurance_claims',
+  'vehicle_audit_logs'
+]);
+
+const SCUM_TABLE_NAMES = {
+  scum_log_files: '游戏日志文件状态',
+  scum_kill_events: '游戏击杀事件',
+  scum_log_parse_failures: '游戏日志解析失败',
+  scum_chat_events: '游戏聊天事件',
+  scum_chat_claim_audits: '游戏聊天领取审计',
+  steam_bind_challenges: '游戏平台绑定挑战',
+  'scum_管理命令': '游戏管理命令日志',
+  'scum_野外击杀': '游戏野外击杀日志',
+  'scum_活动击杀': '游戏活动击杀日志',
+  'scum_聊天': '游戏聊天日志',
+  'scum_上下线': '游戏上下线日志',
+  'scum_队友认领': '游戏队友认领日志',
+  'scum_购买': '游戏购买日志',
+  'scum_出售': '游戏出售日志',
+  'scum_余额': '游戏余额日志',
+  'scum_存取转账': '游戏存取转账日志',
+  'scum_金条': '游戏金条日志',
+  'scum_银行卡': '游戏银行卡日志',
+  'scum_载具': '游戏载具日志',
+  'scum_箱子': '游戏箱子日志',
+  'scum_开锁': '游戏开锁日志',
+  'scum_剪线': '游戏剪线日志',
+  'scum_陷阱': '游戏陷阱日志',
+  'scum_声望': '游戏声望日志',
+  'scum_玩法': '游戏玩法日志',
+  'scum_领地风险': '游戏领地风险日志',
+  'scum_系统任务': '游戏系统任务日志',
+  'scum_岗哨': '游戏岗哨日志',
+  'scum_地堡解锁': '游戏地堡解锁日志',
+  'scum_地堡状态': '游戏地堡状态日志',
+  'scum_基地破坏': '游戏基地破坏日志',
+  'scum_rcon统计': '游戏远程控制统计日志',
+  'scum_踢出': '游戏踢出日志',
+  'scum_超距': '游戏超距日志',
+  'scum_弹药': '游戏弹药日志',
+  'scum_弹道': '游戏弹道日志',
+  'scum_其他违规': '游戏其他违规日志',
+  'scum_loot诊断': '游戏战利品诊断日志',
+  'scum_突袭诊断': '游戏突袭诊断日志'
+};
+
+const quoteIdentifier = value => `\`${String(value).replaceAll('`', '``')}\``;
+const isEnglishPhysicalName = value => /^[A-Za-z][A-Za-z0-9_]*$/.test(value);
+
+function targetTableName(table, tableComments) {
+  if (SCUM_TABLE_NAMES[table]) return SCUM_TABLE_NAMES[table];
+  if (table === 'schema_comments') return '数据库结构备注';
+  if (isEnglishPhysicalName(table)) return tableComments[table] || null;
+  return table;
+}
+
+function targetColumnName(column, columnComments) {
+  if (!isEnglishPhysicalName(column) || TECHNICAL_IDENTIFIER_COLUMNS.has(column)) return column;
+  return COLUMN_NAME_OVERRIDES[column] || columnComments[column] || null;
+}
+
+async function listObjects(db) {
+  const rows = await db.query("SELECT TABLE_NAME AS tableName,TABLE_TYPE AS tableType FROM information_schema.tables WHERE table_schema=DATABASE()");
+  return Array.isArray(rows) ? rows : [];
+}
+
+async function listColumns(db, table) {
+  const rows = await db.query('SELECT COLUMN_NAME AS columnName,ORDINAL_POSITION AS ordinalPosition FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name=? ORDER BY ORDINAL_POSITION', [table]);
+  return Array.isArray(rows) ? rows : [];
+}
+
+export async function physicalSchemaLocalizationState(db) {
+  const rows = await db.query("SELECT COUNT(*) AS count FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name=? AND table_type='BASE TABLE'", [STATE_TABLE]);
+  if (Number(rows[0]?.count || 0) !== 1) return null;
+  const state = await db.query(`SELECT \`版本\` AS version,\`状态\` AS status FROM ${quoteIdentifier(STATE_TABLE)} WHERE \`编号\`=1`);
+  if (!Array.isArray(state) || !state[0]) return null;
+  return { version: Number(state[0].version), status: state[0].status };
+}
+
+export async function isPhysicalSchemaLocalized(db) {
+  const state = await physicalSchemaLocalizationState(db);
+  return state?.version === LOCALIZATION_VERSION && state.status === 'completed';
+}
+
+export async function buildPhysicalLocalizationManifest(db, { tableComments, columnComments, viewNames = [] }) {
+  const objects = await listObjects(db);
+  const reservedViewNames = new Set(viewNames);
+  const baseTables = new Set(objects.filter(row => row.tableType === 'BASE TABLE').map(row => row.tableName));
+  const views = new Set(objects.filter(row => row.tableType === 'VIEW').map(row => row.tableName));
+  const sourceNames = new Set([...baseTables, ...Object.keys(tableComments), 'schema_comments', ...Object.keys(SCUM_TABLE_NAMES)]);
+  const entries = [];
+  for (const source of sourceNames) {
+    if (EXISTING_COMPATIBILITY_TABLES.has(source) || MIGRATION_OWNED_TABLES.has(source)) continue;
+    const translatedTarget = targetTableName(source, tableComments);
+    if (!translatedTarget) continue;
+    let target = source !== translatedTarget && reservedViewNames.has(translatedTarget) ? `${translatedTarget}数据` : translatedTarget;
+    if (!baseTables.has(source) && !baseTables.has(target)) continue;
+    const physical = baseTables.has(source) || views.has(source) ? source : target;
+    const columns = await listColumns(db, physical);
+    const mappedColumns = columns.map(({ columnName }) => ({ source: columnName, target: targetColumnName(columnName, columnComments) }));
+    const missing = mappedColumns.filter(column => !column.target).map(column => column.source);
+    if (missing.length) throw new Error(`数据库中文化缺少字段映射：${source}.${missing.join(',')}`);
+    const changesColumn = mappedColumns.some(column => column.source !== column.target);
+    if (source === target && !changesColumn) continue;
+    if (source === target) target = `${source}数据`;
+    if (source !== target && baseTables.has(source) && baseTables.has(target)) throw new Error(`数据库中文化冲突：${source} 与 ${target} 同时是物理表`);
+    const targets = new Set();
+    for (const column of mappedColumns) {
+      if (targets.has(column.target)) throw new Error(`数据库中文化字段重名：${target}.${column.target}`);
+      targets.add(column.target);
+    }
+    entries.push({ source, target, physical, sourceIsBase: baseTables.has(source), sourceIsView: views.has(source), columns: mappedColumns });
+  }
+  const tableTargets = new Set();
+  for (const entry of entries) {
+    if (tableTargets.has(entry.target)) throw new Error(`数据库中文化表名重名：${entry.target}`);
+    tableTargets.add(entry.target);
+  }
+  return entries.sort((a, b) => a.source.localeCompare(b.source));
+}
+
+async function saveManifest(db, manifest) {
+  const values = [];
+  const parameters = [];
+  for (const entry of manifest) {
+    for (let index = 0; index < entry.columns.length; index += 1) {
+      const column = entry.columns[index];
+      values.push('(?,?,?,?,?)');
+      parameters.push(entry.source, entry.target, column.source, column.target, index + 1);
+    }
+  }
+  if (!values.length) return;
+  await db.query(`INSERT INTO ${quoteIdentifier(MAPPING_TABLE)} (\`源表名\`,\`目标表名\`,\`源字段名\`,\`目标字段名\`,\`字段序号\`) VALUES ${values.join(',')}`, parameters);
+}
+
+async function loadSavedManifest(db) {
+  const rows = await db.query(`SELECT \`源表名\` AS sourceTable,\`目标表名\` AS targetTable,\`源字段名\` AS sourceColumn,\`目标字段名\` AS targetColumn FROM ${quoteIdentifier(MAPPING_TABLE)} ORDER BY \`源表名\`,\`字段序号\``);
+  if (!Array.isArray(rows) || !rows.length) return [];
+  const objects = await listObjects(db);
+  const types = new Map(objects.map(row => [row.tableName, row.tableType]));
+  const entries = [];
+  for (const row of rows) {
+    let entry = entries.at(-1);
+    if (!entry || entry.source !== row.sourceTable) {
+      entry = {
+        source: row.sourceTable,
+        target: row.targetTable,
+        physical: types.get(row.targetTable) === 'BASE TABLE' ? row.targetTable : row.sourceTable,
+        sourceIsBase: types.get(row.sourceTable) === 'BASE TABLE',
+        sourceIsView: types.get(row.sourceTable) === 'VIEW',
+        columns: []
+      };
+      entries.push(entry);
+    }
+    entry.columns.push({ source: row.sourceColumn, target: row.targetColumn });
+  }
+  return entries;
+}
+
+async function createStateTable(db) {
+  await db.query(`CREATE TABLE IF NOT EXISTS ${quoteIdentifier(STATE_TABLE)} (\`编号\` TINYINT UNSIGNED PRIMARY KEY,\`版本\` INT UNSIGNED NOT NULL,\`状态\` VARCHAR(16) NOT NULL,\`当前步骤\` VARCHAR(100) NULL,\`错误信息\` VARCHAR(500) NULL,\`更新时间\` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),CONSTRAINT \`检查_数据库中文化单例\` CHECK (\`编号\`=1),CONSTRAINT \`检查_数据库中文化状态\` CHECK (\`状态\` IN ('running','completed','failed'))) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
+  await db.query(`CREATE TABLE IF NOT EXISTS ${quoteIdentifier(CHECK_BACKUP_TABLE)} (\`表名称\` VARCHAR(64) NOT NULL,\`约束名称\` VARCHAR(64) NOT NULL,\`原表达式\` TEXT NOT NULL,\`目标表达式\` TEXT NOT NULL,\`是否强制\` VARCHAR(3) NOT NULL,\`更新时间\` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),PRIMARY KEY (\`表名称\`,\`约束名称\`)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
+  await db.query(`CREATE TABLE IF NOT EXISTS ${quoteIdentifier(MAPPING_TABLE)} (\`源表名\` VARCHAR(64) NOT NULL,\`目标表名\` VARCHAR(64) NOT NULL,\`源字段名\` VARCHAR(64) NOT NULL,\`目标字段名\` VARCHAR(64) NOT NULL,\`字段序号\` INT UNSIGNED NOT NULL,PRIMARY KEY (\`源表名\`,\`源字段名\`),UNIQUE KEY \`唯一_中文化目标字段\` (\`目标表名\`,\`目标字段名\`)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
+}
+
+async function updateState(db, status, step, error = null) {
+  await db.query(`INSERT INTO ${quoteIdentifier(STATE_TABLE)} (\`编号\`,\`版本\`,\`状态\`,\`当前步骤\`,\`错误信息\`) VALUES (1,?,?,?,?) ON DUPLICATE KEY UPDATE \`版本\`=VALUES(\`版本\`),\`状态\`=VALUES(\`状态\`),\`当前步骤\`=VALUES(\`当前步骤\`),\`错误信息\`=VALUES(\`错误信息\`)`, [LOCALIZATION_VERSION, status, step, error]);
+}
+
+async function dropApplicationViews(db, allowedNames) {
+  const result = await db.query("SELECT TABLE_NAME AS tableName FROM information_schema.views WHERE table_schema=DATABASE()");
+  const rows = Array.isArray(result) ? result : [];
+  const allowed = new Set(allowedNames || []);
+  const targets = rows.filter(row => allowed.has(row.tableName));
+  if (!targets.length) return;
+  await db.query(`DROP VIEW ${targets.map(row => quoteIdentifier(row.tableName)).join(',')}`);
+}
+
+async function renameTables(db, entries) {
+  const pending = entries.filter(entry => entry.sourceIsBase && entry.source !== entry.target);
+  if (!pending.length) return;
+  await db.query(`RENAME TABLE ${pending.map(entry => `${quoteIdentifier(entry.source)} TO ${quoteIdentifier(entry.target)}`).join(',')}`);
+  for (const entry of pending) {
+    entry.physical = entry.target;
+    entry.sourceIsBase = false;
+  }
+}
+
+function rewriteCheckClause(clause, replacements) {
+  let output = '';
+  for (let index = 0; index < clause.length;) {
+    const char = clause[index];
+    if (char === "'" || char === '"') {
+      const quote = char;
+      let end = index + 1;
+      while (end < clause.length) {
+        if (clause[end] === quote) {
+          if (clause[end + 1] === quote) { end += 2; continue; }
+          end += 1;
+          break;
+        }
+        end += 1;
+      }
+      output += clause.slice(index, end);
+      index = end;
+      continue;
+    }
+    if (char === '`') {
+      const end = clause.indexOf('`', index + 1);
+      if (end === -1) throw new Error(`检查约束表达式反引号未闭合：${clause}`);
+      const identifier = clause.slice(index + 1, end);
+      output += quoteIdentifier(replacements.get(identifier) || identifier);
+      index = end + 1;
+      continue;
+    }
+    if (/[A-Za-z_]/.test(char)) {
+      let end = index + 1;
+      while (end < clause.length && /[A-Za-z0-9_]/.test(clause[end])) end += 1;
+      const identifier = clause.slice(index, end);
+      output += replacements.get(identifier) || identifier;
+      index = end;
+      continue;
+    }
+    output += char;
+    index += 1;
+  }
+  return output;
+}
+
+function normalizeCheckClause(clause, table, constraint) {
+  if (/\\{2,}['"]/.test(clause)) throw new Error(`检查约束包含无法安全重写的转义字符串：${table}.${constraint}`);
+  return clause.replaceAll("\\'", "'").replaceAll('\\"', '"');
+}
+
+async function checkConstraints(db, table) {
+  const rows = await db.query("SELECT tc.CONSTRAINT_NAME AS constraintName,cc.CHECK_CLAUSE AS checkClause,tc.ENFORCED AS enforced FROM information_schema.table_constraints tc JOIN information_schema.check_constraints cc ON cc.constraint_schema=tc.constraint_schema AND cc.constraint_name=tc.constraint_name WHERE tc.table_schema=DATABASE() AND tc.table_name=? AND tc.constraint_type='CHECK' ORDER BY tc.constraint_name", [table]);
+  if (!Array.isArray(rows)) return [];
+  return rows.map(row => ({ ...row, checkClause: normalizeCheckClause(row.checkClause, table, row.constraintName) }));
+}
+
+async function restoreBackedUpChecks(db, table) {
+  const rows = await db.query(`SELECT \`约束名称\` AS constraintName,\`目标表达式\` AS checkClause,\`是否强制\` AS enforced FROM ${quoteIdentifier(CHECK_BACKUP_TABLE)} WHERE \`表名称\`=? ORDER BY \`约束名称\``, [table]);
+  if (!Array.isArray(rows) || !rows.length) return;
+  const existing = new Set((await checkConstraints(db, table)).map(row => row.constraintName));
+  for (const row of rows) {
+    if (existing.has(row.constraintName)) continue;
+    const enforcement = row.enforced === 'NO' ? ' NOT ENFORCED' : '';
+    await db.query(`ALTER TABLE ${quoteIdentifier(table)} ADD CONSTRAINT ${quoteIdentifier(row.constraintName)} CHECK (${row.checkClause})${enforcement}`);
+  }
+  await db.query(`DELETE FROM ${quoteIdentifier(CHECK_BACKUP_TABLE)} WHERE \`表名称\`=?`, [table]);
+}
+
+async function renameColumns(db, entries) {
+  for (const entry of entries) {
+    const current = new Set((await listColumns(db, entry.target)).map(row => row.columnName));
+    const clauses = [];
+    const replacements = new Map();
+    for (const column of entry.columns) {
+      if (column.source === column.target) continue;
+      replacements.set(column.source, column.target);
+      if (current.has(column.source) && current.has(column.target)) throw new Error(`数据库中文化字段冲突：${entry.target}.${column.source}/${column.target}`);
+      if (current.has(column.source)) clauses.push(`RENAME COLUMN ${quoteIdentifier(column.source)} TO ${quoteIdentifier(column.target)}`);
+      else if (!current.has(column.target)) throw new Error(`数据库中文化字段缺失：${entry.target}.${column.target}`);
+    }
+    if (!clauses.length) {
+      await restoreBackedUpChecks(db, entry.target);
+      continue;
+    }
+    const checks = await checkConstraints(db, entry.target);
+    for (const check of checks) {
+      const targetClause = rewriteCheckClause(check.checkClause, replacements);
+      await db.query(`INSERT INTO ${quoteIdentifier(CHECK_BACKUP_TABLE)} (\`表名称\`,\`约束名称\`,\`原表达式\`,\`目标表达式\`,\`是否强制\`) VALUES (?,?,?,?,?) ON DUPLICATE KEY UPDATE \`原表达式\`=VALUES(\`原表达式\`),\`目标表达式\`=VALUES(\`目标表达式\`),\`是否强制\`=VALUES(\`是否强制\`)`, [entry.target, check.constraintName, check.checkClause, targetClause, check.enforced]);
+    }
+    for (const check of checks) await db.query(`ALTER TABLE ${quoteIdentifier(entry.target)} DROP CHECK ${quoteIdentifier(check.constraintName)}`);
+    await db.query(`ALTER TABLE ${quoteIdentifier(entry.target)} ${clauses.join(',')}`);
+    await restoreBackedUpChecks(db, entry.target);
+  }
+}
+
+async function updatePhysicalCatalogNames(db, manifest) {
+  const catalog = manifest.find(entry => entry.source === '数据表目录');
+  if (!catalog) return;
+  for (const entry of manifest) {
+    if (entry.source === entry.target) continue;
+    await db.query('UPDATE `数据表目录数据` SET `物理名称`=? WHERE `物理名称`=?', [entry.target, entry.source]);
+  }
+}
+
+export async function ensureEnglishCompatibilityViews(db, manifest) {
+  const objects = await listObjects(db);
+  const types = new Map(objects.map(row => [row.tableName, row.tableType]));
+  const existingViewsResult = await db.query("SELECT TABLE_NAME AS tableName,IS_UPDATABLE AS isUpdatable,SECURITY_TYPE AS securityType,VIEW_DEFINITION AS definition FROM information_schema.views WHERE table_schema=DATABASE()");
+  const existingViews = new Map((Array.isArray(existingViewsResult) ? existingViewsResult : []).map(row => [row.tableName, row]));
+  const viewColumnsResult = await db.query("SELECT TABLE_NAME AS tableName,COLUMN_NAME AS columnName,ORDINAL_POSITION AS ordinalPosition FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name IN (SELECT table_name FROM information_schema.views WHERE table_schema=DATABASE()) ORDER BY table_name,ordinal_position");
+  const viewColumns = new Map();
+  for (const row of Array.isArray(viewColumnsResult) ? viewColumnsResult : []) {
+    if (!viewColumns.has(row.tableName)) viewColumns.set(row.tableName, []);
+    viewColumns.get(row.tableName).push(row.columnName);
+  }
+  const usageResult = await db.query("SELECT VIEW_NAME AS viewName,TABLE_NAME AS tableName FROM information_schema.view_table_usage WHERE view_schema=DATABASE() AND table_schema=DATABASE()");
+  const usage = new Map();
+  for (const row of Array.isArray(usageResult) ? usageResult : []) {
+    if (!usage.has(row.viewName)) usage.set(row.viewName, []);
+    usage.get(row.viewName).push(row.tableName);
+  }
+  for (const entry of manifest) {
+    if (types.get(entry.target) !== 'BASE TABLE') throw new Error(`中文物理表缺失：${entry.target}`);
+    if (entry.source === entry.target) continue;
+    if (types.get(entry.source) === 'BASE TABLE') throw new Error(`英文物理表未清理：${entry.source}`);
+    const existing = existingViews.get(entry.source);
+    const expectedColumns = entry.columns.map(column => column.source);
+    const actualColumns = viewColumns.get(entry.source) || [];
+    const dependencies = usage.get(entry.source) || [];
+    const normalizedDefinition = String(existing?.definition || '').replaceAll('`', '').replace(/\s+/g, '').toLowerCase();
+    const correctProjection = entry.columns.every(column => normalizedDefinition.includes(`${column.target}as${column.source}`.toLowerCase()));
+    const unchanged = existing?.isUpdatable === 'YES'
+      && existing.securityType === 'INVOKER'
+      && expectedColumns.length === actualColumns.length
+      && expectedColumns.every((column, index) => column === actualColumns[index])
+      && dependencies.length === 1
+      && dependencies[0] === entry.target
+      && correctProjection;
+    if (unchanged) continue;
+    const select = entry.columns.map(column => `${quoteIdentifier(column.target)} AS ${quoteIdentifier(column.source)}`).join(',');
+    await db.query(`CREATE OR REPLACE ALGORITHM=MERGE SQL SECURITY INVOKER VIEW ${quoteIdentifier(entry.source)} AS SELECT ${select} FROM ${quoteIdentifier(entry.target)}`);
+  }
+}
+
+async function verifyLocalizedSchema(db, manifest) {
+  await ensureEnglishCompatibilityViews(db, manifest);
+  const names = manifest.filter(entry => entry.source !== entry.target).map(entry => entry.source);
+  if (names.length) {
+    const placeholders = names.map(() => '?').join(',');
+    const oldTables = await db.query(`SELECT TABLE_NAME AS tableName FROM information_schema.tables WHERE table_schema=DATABASE() AND table_type='BASE TABLE' AND table_name IN (${placeholders})`, names);
+    if (oldTables.length) throw new Error(`仍存在英文物理表：${oldTables.map(row => row.tableName).join(',')}`);
+  }
+  const compatibilityResult = await db.query("SELECT TABLE_NAME AS tableName,IS_UPDATABLE AS isUpdatable,SECURITY_TYPE AS securityType FROM information_schema.views WHERE table_schema=DATABASE()");
+  const compatibility = Array.isArray(compatibilityResult) ? compatibilityResult : [];
+  const byName = new Map(compatibility.map(row => [row.tableName, row]));
+  for (const entry of manifest) {
+    if (entry.source === entry.target) continue;
+    const view = byName.get(entry.source);
+    if (!view || view.isUpdatable !== 'YES' || view.securityType !== 'INVOKER') throw new Error(`英文兼容视图不可写或安全模式错误：${entry.source}`);
+  }
+}
+
+export async function migratePhysicalSchemaToChinese(db, dictionaries) {
+  await createStateTable(db);
+  let manifest = [];
+  try {
+    manifest = await loadSavedManifest(db);
+    if (!manifest.length) {
+      await updateState(db, 'running', '保存映射');
+      manifest = await buildPhysicalLocalizationManifest(db, dictionaries);
+      await saveManifest(db, manifest);
+    }
+    await updateState(db, 'running', '删除旧视图');
+    await dropApplicationViews(db, dictionaries.viewNames);
+    await updateState(db, 'running', '重命名物理表');
+    await renameTables(db, manifest);
+    await updateState(db, 'running', '重命名物理字段');
+    await renameColumns(db, manifest);
+    await updatePhysicalCatalogNames(db, manifest);
+    await updateState(db, 'running', '建立英文兼容视图');
+    await verifyLocalizedSchema(db, manifest);
+    await updateState(db, 'completed', '完成');
+    return manifest;
+  } catch (error) {
+    await updateState(db, 'failed', '失败', String(error?.message || error).slice(0, 500));
+    throw error;
+  }
+}
+
+export async function ensureLocalizedPhysicalSchema(db, dictionaries) {
+  let manifest = await loadSavedManifest(db);
+  if (!manifest.length) manifest = await buildPhysicalLocalizationManifest(db, dictionaries);
+  await verifyLocalizedSchema(db, manifest);
+  return manifest;
+}
+
+export const physicalSchemaLocalizationInternals = {
+  COLUMN_NAME_OVERRIDES,
+  SCUM_TABLE_NAMES,
+  LOCALIZATION_VERSION,
+  STATE_TABLE,
+  targetTableName,
+  targetColumnName
+};

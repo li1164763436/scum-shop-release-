@@ -1,0 +1,87 @@
+const pageFragments = ["/admin/pages/commerce/products.html","/admin/pages/commerce/cloud-warehouse.html","/admin/pages/commerce/starter-gift.html","/admin/pages/commerce/redeem-codes.html","/admin/pages/commerce/rewards.html","/admin/pages/commerce/activities-lottery.html","/admin/pages/commerce/stock-market.html","/admin/pages/overview/dashboard.html","/admin/pages/fulfillment/game-claims.html","/admin/pages/fulfillment/announcements.html","/admin/pages/fulfillment/operations.html","/admin/pages/operations/store-settings.html","/admin/pages/operations/maintenance-schedule.html","/admin/pages/players/membership.html","/admin/pages/players/vehicle-management.html","/admin/pages/players/teleport-management.html","/admin/pages/players/accounts.html","/admin/pages/system/config.html","/admin/pages/system/log-config.html","/admin/pages/system/machine-migration.html","/admin/pages/system/domain-access.html"];
+const adminScripts = ["/admin/js/core.js","/admin/js/fulfillment/operations.js","/admin/js/system/config.js","/admin/js/system/log-config.js","/admin/js/system/machine-migration.js","/admin/js/fulfillment/game-claims.js","/admin/js/fulfillment/announcements.js","/admin/js/overview/dashboard.js","/admin/js/commerce/products.js","/admin/js/commerce/starter-gift.js","/admin/js/commerce/redeem-codes.js","/admin/js/commerce/rewards.js","/admin/js/players/accounts.js","/admin/js/players/membership.js","/admin/js/players/vehicle-management.js","/admin/js/players/teleport-management.js","/admin/js/fulfillment/orders.js","/admin/js/commerce/activities-lottery.js","/admin/js/operations/store-settings.js","/admin/js/operations/maintenance-schedule.js","/admin/js/operations/store-cleanup.js","/admin/js/system/domain-access.js","/admin/js/commerce/stock-market.js","/admin/js/commerce/cloud-warehouse.js","/admin/js/core-events.js","/admin/app.js"];
+const adminAssetVersion = '202612111122';
+const cacheUrl = (url, version) => `${url}?v=${version}`;
+async function loadAdminScriptsInOrder() {
+  const sources = adminScripts.map((url) => cacheUrl(url, adminAssetVersion));
+  const preloads = sources.map((source) => {
+    const link = document.createElement('link');
+    link.rel = 'preload';
+    link.as = 'script';
+    link.href = source;
+    document.head.append(link);
+    return link;
+  });
+  try {
+    for (const [index, source] of sources.entries()) {
+      await new Promise((resolve, reject) => {
+        const script = document.createElement('script');
+        script.async = false;
+        script.src = source;
+        script.onload = resolve;
+        script.onerror = () => reject(new Error('脚本加载失败：' + adminScripts[index]));
+        document.body.append(script);
+      });
+    }
+  } finally {
+    preloads.forEach((link) => link.remove());
+  }
+}
+async function loadPageFragments() {
+  const mount = document.getElementById('pageMount');
+  mount.hidden = true;
+  try {
+    const responses = await Promise.all(pageFragments.map((url) => fetch(cacheUrl(url, adminAssetVersion))));
+    const failed = responses.find((response) => !response.ok);
+    if (failed) throw new Error(failed.url + '（HTTP ' + failed.status + '）');
+    mount.innerHTML = (await Promise.all(responses.map((response) => response.text()))).join('');
+    await loadAdminScriptsInOrder();
+  } catch (error) {
+    mount.hidden = false;
+    mount.innerHTML = '<section class="card"><h2>页面加载失败</h2><p>后台文件加载失败，请刷新页面。</p></section>'; console.error(error);
+  }
+}
+loadPageFragments();
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

@@ -1,0 +1,52 @@
+import { ServiceError } from './commerce-service.js';
+
+function safeId(value, label) {
+  const id = Number(value);
+  if (!Number.isSafeInteger(id) || id < 1) throw new ServiceError(`${label} 无效`);
+  return id;
+}
+
+async function archive(tx, { table, value, label, extra = '' }) {
+  const id = safeId(value, label);
+  const result = await tx.query(
+    `UPDATE ${table} SET enabled=0,deleted_at=CURRENT_TIMESTAMP(3)${extra} WHERE id=? AND deleted_at IS NULL`,
+    [id]
+  );
+  if (!result.affectedRows) throw new ServiceError(`${label.replace(/ ID$/, '')}不存在`, 404, 'NOT_FOUND');
+  return { id, archived: true };
+}
+
+export async function deleteGift(tx, value) {
+  return archive(tx, { table: 'gift_packages', value, label: '礼包 ID' });
+}
+
+export async function deleteRedeemCode(tx, value) {
+  return archive(tx, { table: 'redeem_codes', value, label: '兑换码 ID' });
+}
+
+export async function deleteRewardRule(tx, value) {
+  return archive(tx, { table: 'reward_rules', value, label: '奖励规则 ID' });
+}
+
+export async function deleteActivity(tx, value) {
+  return archive(tx, { table: 'activities', value, label: '活动 ID' });
+}
+
+export async function deleteLotteryPool(tx, value) {
+  return archive(tx, { table: 'lottery_pools', value, label: '奖池 ID' });
+}
+
+export async function deleteStock(tx, value) {
+  return archive(tx, { table: 'stocks', value, label: '股票 ID', extra: ',paused=1' });
+}
+
+export async function deleteMaintenance(tx, value) {
+  const id = safeId(value, '维护编号');
+  await tx.query('DELETE FROM maintenance_announcement_runs WHERE maintenance_id=?', [id]);
+  await tx.query('DELETE FROM maintenance_audit_logs WHERE maintenance_id=?', [id]);
+  await tx.query('DELETE FROM maintenance_windows WHERE id=?', [id]);
+}
+
+export async function deleteProduct(tx, value) {
+  return archive(tx, { table: 'products', value, label: '商品 ID' });
+}

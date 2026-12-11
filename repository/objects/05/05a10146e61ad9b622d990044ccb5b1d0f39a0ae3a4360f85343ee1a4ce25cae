@@ -1,0 +1,258 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { Writable } from 'node:stream';
+import { createHash, randomUUID } from 'node:crypto';
+import { Client as FtpClient } from 'basic-ftp';
+import SftpClient from 'ssh2-sftp-client';
+import { remoteDirectories, remoteCacheDirectory, remoteSourceId } from './remote-log-paths.js';
+
+export const REMOTE_LOG_LIMITS = {
+  entries: 1000,
+  fileBytes: 32 * 1024 * 1024,
+  roundBytes: 64 * 1024 * 1024,
+  operationMs: 60_000,
+  roundMs: 300_000
+};
+
+export function isSafeRemoteLog(entry) {
+  return entry.type === '-'
+    && typeof entry.name === 'string'
+    && /^[^\\/:\u0000-\u001f\u007f]+\.log$/i.test(entry.name)
+    && !entry.name.includes('..')
+    && !/[. ]$/.test(entry.name)
+    && !/^(con|prn|aux|nul|com[1-9]|lpt[1-9])\./i.test(entry.name)
+    && Number.isSafeInteger(entry.size)
+    && entry.size >= 0
+    && entry.size <= REMOTE_LOG_LIMITS.fileBytes;
+}
+
+async function connect(value) {
+  if (!value.host || !value.username) throw new Error('missing connection');
+  if (value.protocol === 'ftp') {
+    if (!value.allowInsecureFtp) throw new Error('ftp requires acknowledgement');
+    const client = new FtpClient(15_000);
+    try {
+      await client.access({ host: value.host, port: value.port, user: value.username, password: value.password, secure: false });
+    } catch (error) {
+      client.close();
+      throw error;
+    }
+    return {
+      list: async (dir) => (await client.list(dir)).map((entry) => ({
+        name: entry.name,
+        type: entry.isFile && !entry.isSymbolicLink ? '-' : '?',
+        size: entry.size,
+        mtime: entry.modifiedAt?.getTime() || 0
+      })),
+      download: (remote, output) => client.downloadTo(output, remote),
+      close: () => client.close(),
+      destroy: () => client.close()
+    };
+  }
+  if (!/^SHA256:[A-Za-z0-9+/]{43}=?$/.test(value.hostKeySha256)) throw new Error('host key required');
+  const client = new SftpClient();
+  try {
+    await client.connect({
+      host: value.host,
+      port: value.port,
+      username: value.username,
+      password: value.password || undefined,
+      privateKey: value.privateKey || undefined,
+      passphrase: value.passphrase || undefined,
+      readyTimeout: 15_000,
+      retries: 0,
+      hostVerifier: (key) => `SHA256:${createHash('sha256').update(key).digest('base64').replace(/=+$/, '')}` === value.hostKeySha256.replace(/=+$/, '')
+    });
+  } catch (error) {
+    await client.end().catch(() => {});
+    throw error;
+  }
+  return {
+    list: async (dir) => (await client.list(dir)).map((entry) => ({ name: entry.name, type: entry.type, size: entry.size, mtime: entry.modifyTime || 0 })),
+    download: (remote, output) => client.get(remote, output),
+    close: () => client.end(),
+    destroy: () => client.client?.destroy?.()
+  };
+}
+
+function limited(operation, { timeoutMs, signal, cancel }) {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const finish = (callback, value) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', onAbort);
+      callback(value);
+    };
+    const stop = (message) => {
+      void Promise.resolve(cancel?.()).catch(() => {});
+      finish(reject, new Error(message));
+    };
+    const onAbort = () => stop('remote operation cancelled');
+    const timer = setTimeout(() => stop('remote operation timed out'), Math.max(1, timeoutMs));
+    timer.unref?.();
+    signal?.addEventListener('abort', onAbort, { once: true });
+    if (signal?.aborted) return onAbort();
+    Promise.resolve().then(operation).then((value) => finish(resolve, value), (error) => finish(reject, error));
+  });
+}
+
+export class RemoteLogService {
+  constructor({ store, connector = connect, cacheDirectory = remoteCacheDirectory, operationTimeoutMs = REMOTE_LOG_LIMITS.operationMs, roundTimeoutMs = REMOTE_LOG_LIMITS.roundMs } = {}) {
+    this.store = store;
+    this.connector = connector;
+    this.cacheDirectory = cacheDirectory;
+    this.operationTimeoutMs = operationTimeoutMs;
+    this.roundTimeoutMs = roundTimeoutMs;
+    this.active = null;
+    this.activeClient = null;
+    this.activeController = null;
+    this.last = { running: false, lastSuccessAt: null, lastError: null, filesDownloaded: 0, bytesDownloaded: 0 };
+    this.known = new Map();
+    this.cursors = new Map();
+  }
+
+  status() { return { ...this.last, running: Boolean(this.active) }; }
+
+  operation(operation, client, deadline, signal) {
+    const remaining = Math.min(this.operationTimeoutMs, deadline - Date.now());
+    return limited(operation, { timeoutMs: remaining, signal, cancel: () => client?.destroy?.() });
+  }
+
+  async open(value, signal) {
+    let abandoned = false;
+    const pending = Promise.resolve().then(() => this.connector(value));
+    pending.then((client) => { if (abandoned) void this.close(client); }, () => {});
+    try { return await limited(() => pending, { timeoutMs: this.operationTimeoutMs, signal }); }
+    catch (error) { abandoned = true; throw error; }
+  }
+
+  async close(client) {
+    if (!client) return;
+    try {
+      await limited(() => client.close?.(), { timeoutMs: Math.min(this.operationTimeoutMs, 5000), cancel: () => client.destroy?.() });
+    } catch { await Promise.resolve(client.destroy?.()).catch(() => {}); }
+  }
+
+  async test(value) {
+    let client;
+    const controller = new AbortController();
+    const deadline = Date.now() + this.roundTimeoutMs;
+    try {
+      const dirs = remoteDirectories(value.rootDirectory);
+      client = await this.open(value, controller.signal);
+      const inspect = async (directory) => {
+        try {
+          await this.operation(() => client.list(directory), client, deadline, controller.signal);
+          return { accessible: true };
+        } catch {
+          return { accessible: false };
+        }
+      };
+      const logs = await inspect(dirs.logs);
+      const config = await inspect(dirs.config);
+      return { ok: logs.accessible && config.accessible, logs, config };
+    } catch {
+      throw Object.assign(new Error('远程连接失败，请检查协议、凭据和主机指纹'), { statusCode: 400 });
+    } finally {
+      controller.abort();
+      await this.close(client);
+    }
+  }
+
+  sync() {
+    if (this.active) return this.active;
+    const controller = new AbortController();
+    this.activeController = controller;
+    this.active = this.syncOnce(controller.signal).finally(() => {
+      if (this.activeController === controller) this.activeController = null;
+      this.activeClient = null;
+      this.active = null;
+    });
+    return this.active;
+  }
+
+  cancel() {
+    this.activeController?.abort();
+    void Promise.resolve(this.activeClient?.destroy?.()).catch(() => {});
+  }
+
+  async drain() { await this.active; }
+
+  async syncOnce(signal) {
+    let client;
+    let temporary;
+    try {
+      const value = (await this.store.read()).remoteLogs;
+      if (!value?.enabled) return this.status();
+      const deadline = Date.now() + this.roundTimeoutMs;
+      const dirs = remoteDirectories(value.rootDirectory);
+      const directory = this.cacheDirectory(value);
+      const sourceId = remoteSourceId(value);
+      await fs.mkdir(directory, { recursive: true });
+      const directoryStat = await fs.lstat(directory);
+      if (!directoryStat.isDirectory() || directoryStat.isSymbolicLink()) throw new Error('unsafe cache');
+      client = await this.open(value, signal);
+      this.activeClient = client;
+      const entries = await this.operation(() => client.list(dirs.logs), client, deadline, signal);
+      if (entries.length > REMOTE_LOG_LIMITS.entries) throw new Error('entry limit');
+      const logs = entries.filter(isSafeRemoteLog);
+      const start = logs.length ? (this.cursors.get(sourceId) || 0) % logs.length : 0;
+      const ordered = logs.slice(start).concat(logs.slice(0, start));
+      let total = 0;
+      let count = 0;
+      for (const entry of ordered) {
+        if (signal?.aborted) throw new Error('remote operation cancelled');
+        const destination = path.join(directory, entry.name);
+        const signature = `${entry.size}:${entry.mtime}`;
+        const existing = await fs.lstat(destination).catch((error) => {
+          if (error.code === 'ENOENT') return null;
+          throw error;
+        });
+        if (existing && (!existing.isFile() || existing.isSymbolicLink())) throw new Error('unsafe destination');
+        if (existing?.size === entry.size && this.known.get(destination) === signature) continue;
+        if (total + entry.size > REMOTE_LOG_LIMITS.roundBytes) continue;
+        temporary = path.join(directory, `.download-${randomUUID()}.tmp`);
+        const handle = await fs.open(temporary, 'wx', 0o600);
+        let bytes = 0;
+        const output = new Writable({
+          write(chunk, _encoding, done) {
+            bytes += chunk.length;
+            if (bytes > entry.size || bytes > REMOTE_LOG_LIMITS.fileBytes) return done(new Error('download limit'));
+            handle.writeFile(chunk).then(() => done(), done);
+          }
+        });
+        try {
+          await this.operation(() => client.download(path.posix.join(dirs.logs, entry.name), output), client, deadline, signal);
+          if (!output.writableFinished) {
+            await limited(() => new Promise((resolve, reject) => {
+              output.on('finish', resolve);
+              output.on('error', reject);
+              if (!output.writableEnded) output.end();
+            }), { timeoutMs: Math.min(this.operationTimeoutMs, deadline - Date.now()), signal, cancel: () => output.destroy() });
+          }
+          if (bytes !== entry.size) throw new Error('incomplete download');
+        } finally {
+          output.destroy();
+          await handle.close();
+        }
+        // Atomic replacement preserves the previous readable log until a complete download succeeds.
+        await fs.rename(temporary, destination);
+        temporary = null;
+        this.known.set(destination, signature);
+        total += bytes;
+        count += 1;
+      }
+      if (logs.length) this.cursors.set(sourceId, (start + 1) % logs.length);
+      this.last = { running: false, lastSuccessAt: new Date().toISOString(), lastError: null, filesDownloaded: count, bytesDownloaded: total };
+    } catch {
+      this.last.lastError = '远程日志同步失败，已保留现有缓存，请检查连接与读取权限';
+    } finally {
+      if (temporary) await fs.rm(temporary, { force: true }).catch(() => {});
+      await this.close(client);
+      if (this.activeClient === client) this.activeClient = null;
+    }
+    return this.status();
+  }
+}

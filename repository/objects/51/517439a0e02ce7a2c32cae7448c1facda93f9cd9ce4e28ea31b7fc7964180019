@@ -1,0 +1,97 @@
+import { assertStartupAllowed } from './license-client.js';
+
+const DAY = 24 * 60 * 60 * 1000;
+const HOUR = 60 * 60 * 1000;
+const DEFINITIVE_FAILURES = new Set(['LICENSE_INVALID', 'LICENSE_EXPIRED', 'LICENSE_DISABLED', 'ACCOUNT_DISABLED', 'LICENSE_SIGNATURE_INVALID', 'LICENSE_RESPONSE_REPLAYED', 'LICENSE_RESPONSE_INVALID']);
+const RETRYABLE_FAILURES = new Set(['LICENSE_NETWORK_ERROR', 'LICENSE_TIMEOUT']);
+
+function positiveInteger(value, fallback) {
+  const parsed = Number(value);
+  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : fallback;
+}
+
+export class LicenseRuntime {
+  constructor({
+    store,
+    clientFactory,
+    intervalMs,
+    retryIntervalMs,
+    env = process.env,
+    setTimeout: setTimer = globalThis.setTimeout,
+    clearTimeout: clearTimer = globalThis.clearTimeout,
+    onInvalid
+  } = {}) {
+    this.store = store;
+    this.clientFactory = clientFactory;
+    this.intervalMs = positiveInteger(intervalMs ?? env.LICENSE_VERIFY_INTERVAL_MS, DAY);
+    this.retryIntervalMs = positiveInteger(retryIntervalMs ?? env.LICENSE_VERIFY_RETRY_INTERVAL_MS, HOUR);
+    this.setTimer = setTimer;
+    this.clearTimer = clearTimer;
+    this.onInvalid = onInvalid;
+    this.timer = null;
+    this.checkPromise = null;
+    this.active = false;
+    this.generation = 0;
+    this.invalid = false;
+    this.onInvalidError = null;
+  }
+
+  async #performCheck() {
+    try {
+      await assertStartupAllowed({ store: this.store, clientFactory: this.clientFactory });
+      return { valid: true, retry: false };
+    } catch (error) {
+      if (!DEFINITIVE_FAILURES.has(error?.code)) {
+        return { valid: true, retry: RETRYABLE_FAILURES.has(error?.code) };
+      }
+      if (!this.invalid) {
+        this.invalid = true;
+        try { await this.onInvalid?.(error); }
+        catch (callbackError) { this.onInvalidError = callbackError; }
+      }
+      return { valid: false, retry: false };
+    }
+  }
+
+  #check() {
+    if (this.invalid) return Promise.resolve({ valid: false, retry: false });
+    if (!this.checkPromise) {
+      this.checkPromise = this.#performCheck().finally(() => { this.checkPromise = null; });
+    }
+    return this.checkPromise;
+  }
+
+  async checkNow() {
+    return (await this.#check()).valid;
+  }
+
+  #schedule(delay, generation = this.generation) {
+    if (!this.active || this.invalid || generation !== this.generation || this.timer) return;
+    this.timer = this.setTimer(() => {
+      this.timer = null;
+      void this.#runScheduledCheck(generation).catch(() => {});
+    }, delay);
+    this.timer?.unref?.();
+  }
+
+  async #runScheduledCheck(generation) {
+    const result = await this.#check();
+    if (!this.active || this.invalid || generation !== this.generation) return;
+    this.#schedule(result.retry ? this.retryIntervalMs : this.intervalMs, generation);
+  }
+
+  start() {
+    if (this.active || this.invalid) return;
+    this.active = true;
+    this.generation += 1;
+    this.#schedule(this.intervalMs);
+  }
+
+  stop() {
+    if (!this.active && !this.timer) return;
+    this.active = false;
+    this.generation += 1;
+    if (this.timer) this.clearTimer(this.timer);
+    this.timer = null;
+  }
+}

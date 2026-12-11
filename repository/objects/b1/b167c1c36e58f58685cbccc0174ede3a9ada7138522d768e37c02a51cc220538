@@ -1,0 +1,122 @@
+import { ServiceError } from './commerce-service.js';
+import { stableKey, safeMessage } from './chat-gift-claim-service.js';
+
+function rowsOf(result) { return Array.isArray(result) && Array.isArray(result[0]) ? result[0] : result; }
+function safeCode(error, fallback = 'BUILTIN_COMMAND_FAILED') { return String(error?.code || fallback).replace(/[^A-Z0-9_]/gi, '_').slice(0, 64); }
+function uncertain(error) { return /(?:UNKNOWN|UNCERTAIN|MANUAL_REVIEW)/.test(String(error?.code || '')) || error?.uncertainDelivery === true; }
+
+export class BuiltinCommandService {
+  constructor({ db, gifts, cloudWarehouse, rewards, lottery, commerce, redeemCodes, vehicleInsurance, teleport, maintenanceService }) {
+    Object.assign(this, { db, gifts, cloudWarehouse, rewards, lottery, commerce, redeemCodes, vehicleInsurance, teleport, maintenanceService });
+  }
+
+  async existing(eventId) {
+    return rowsOf(await this.db.query('SELECT id,event_id AS eventId,result,gift_id AS giftId,order_id AS orderId,error_code AS errorCode,error_message AS errorMessage,processed_at AS processedAt FROM scum_chat_claim_audits WHERE event_id=?', [eventId]))[0] || null;
+  }
+
+  async account(steamId) {
+    const rows = rowsOf(await this.db.query("SELECT `商城用户编号` AS id,CASE WHEN `会员等级`>0 AND (`会员到期时间` IS NULL OR `会员到期时间`>CURRENT_TIMESTAMP(3)) THEN `会员等级` ELSE 0 END AS memberLevel FROM `商城用户` WHERE `SteamID`=? AND `登录账号` IS NOT NULL AND `账户状态`='active' AND `用户角色` IN ('user','admin','super_admin') LIMIT 1", [String(steamId)]));
+    if (!rows[0]) throw new ServiceError('请先注册并绑定商城账户', 403, 'SHOP_ACCOUNT_NOT_BOUND');
+    return { id: Number(rows[0].id), memberLevel: Number(rows[0].memberLevel || 0) };
+  }
+
+  async assertAvailable() {
+    if (!this.maintenanceService) return;
+    const current = typeof this.maintenanceService.isFulfillmentPaused === 'function'
+      ? await this.maintenanceService.isFulfillmentPaused()
+      : await this.maintenanceService.current();
+    if (current?.paused || current?.fulfillmentPaused) throw new ServiceError('服务器维护期间暂停执行内置商城命令', 503, 'MAINTENANCE_ACTIVE');
+  }
+
+  async resolveGift(command) {
+    if (command.giftId) {
+      const rows = rowsOf(await this.db.query('SELECT id FROM gift_packages WHERE id=? LIMIT 1', [Number(command.giftId)]));
+      if (!rows[0]) throw new ServiceError('礼包不存在', 404, 'NOT_FOUND');
+      return Number(rows[0].id);
+    }
+    const rows = rowsOf(await this.db.query('SELECT id FROM gift_packages WHERE name=? LIMIT 2', [command.giftName]));
+    if (!rows[0]) throw new ServiceError('礼包不存在', 404, 'NOT_FOUND');
+    if (rows[1]) throw new ServiceError('礼包名称不唯一，请改用礼包编号', 409, 'GIFT_NAME_AMBIGUOUS');
+    return Number(rows[0].id);
+  }
+
+  async resolveProduct(command) {
+    const rows = rowsOf(await this.db.query('SELECT sku FROM products WHERE name=? AND enabled=1 AND deleted_at IS NULL LIMIT 2', [command.productName]));
+    if (!rows[0]) throw new ServiceError('商品不存在或已下架', 404, 'NOT_FOUND');
+    if (rows[1]) throw new ServiceError('商品名称不唯一，请联系管理员修改重名商品', 409, 'PRODUCT_NAME_AMBIGUOUS');
+    return String(rows[0].sku);
+  }
+
+  require(service, label) {
+    if (!service) throw new ServiceError(`${label}服务未就绪`, 503, 'COMMAND_UNAVAILABLE');
+    return service;
+  }
+
+  async execute(event, account, key) {
+    const command = event.command;
+    if (command.type === 'gift' || command.type === 'id' || command.type === 'name') {
+      if (!this.gifts) throw new ServiceError('礼包服务未就绪', 503, 'COMMAND_UNAVAILABLE');
+      const giftId = await this.resolveGift(command);
+      const result = await this.gifts.claim(giftId, event.steamId, account.memberLevel, key);
+      return { result, giftId, orderId: result?.id || null };
+    }
+    if (command.type === 'recycle') return { result: await this.require(this.cloudWarehouse, '云储').recycle(event.steamId, command.itemId) };
+    if (command.type === 'checkin') return { result: await this.require(this.rewards, '签到').checkIn(event.steamId, key) };
+    if (command.type === 'lottery') return { result: await this.require(this.lottery, '抽奖').draw(command.poolId, event.steamId, command.count, key) };
+    if (command.type === 'purchase') {
+      const sku = await this.resolveProduct(command);
+      const result = await this.require(this.commerce, '商城').createOrder({ steamId: event.steamId, items: [{ sku, quantity: command.quantity }], source: 'shop', externalOrderId: key });
+      return { result, orderId: result?.id || null };
+    }
+    if (command.type === 'membership') return { result: await this.require(this.commerce, '会员').purchaseMembership(event.steamId, command.level, key) };
+    if (command.type === 'redeem') {
+      const result = await this.require(this.redeemCodes, '兑换码').claim(command.code, event.steamId, account.memberLevel, key);
+      return { result, orderId: result?.id || null };
+    }
+    if (command.type === 'cloud_pass') return { result: await this.require(this.cloudWarehouse, '云储').buyPass(event.steamId, command.passType, key) };
+    if (command.type === 'cloud_withdraw') return { result: await this.require(this.cloudWarehouse, '云储').withdraw(event.steamId, command.inventoryId, {}, { notify: true }) };
+    if (command.type === 'cloud_buy') return { result: await this.require(this.cloudWarehouse, '云储').buy(event.steamId, command.listingId, {}, key) };
+    if (command.type === 'insure') return { result: await this.require(this.vehicleInsurance, '保险').purchase(event.steamId, { strategyId: command.strategyId }, key) };
+    if (command.type === 'ins_claim') return { result: await this.require(this.vehicleInsurance, '保险').claim(event.steamId, { vehicleId: command.vehicleId }, key) };
+    if (command.type === 'teleport') {
+      const input = { targetType: command.targetType, targetId: command.targetId, ...(command.destinationId ? { destinationId: command.destinationId } : {}) };
+      const teleport = this.require(this.teleport, '传送');
+      const quote = await teleport.quote(event.steamId, input);
+      const result = await teleport.execute(event.steamId, input, key, quote.quoteToken);
+      if (['manual_review', 'command_result_unknown', 'success_pending_persistence'].includes(result?.status)) {
+        throw new ServiceError('传送结果需要人工核查，请勿重复操作', 503, result?.errorCode || 'COMMAND_RESULT_UNKNOWN');
+      }
+      return { result };
+    }
+    throw new ServiceError('内置命令类型不受支持', 400, 'UNSUPPORTED_BUILTIN_COMMAND');
+  }
+
+  async process(event) {
+    if (!['Global', 'Local', 'Squad', 'Admin'].includes(event.channel) || !event.command) return null;
+    const prior = await this.existing(event.id);
+    if (prior) return { ...prior, idempotent: true };
+    try {
+      await this.db.query("INSERT INTO scum_chat_claim_audits (event_id,command_type,command_target,result,processed_at) VALUES (?,?,?,'processing',CURRENT_TIMESTAMP(3))", [event.id, event.command.type, event.command.target]);
+    } catch (error) {
+      if (error?.code !== 'ER_DUP_ENTRY' && error?.errno !== 1062) throw error;
+      const repeated = await this.existing(event.id);
+      if (repeated) return { ...repeated, idempotent: true };
+      throw error;
+    }
+
+    let giftId = null;
+    try {
+      const account = await this.account(event.steamId);
+      await this.assertAvailable();
+      const executed = await this.execute(event, account, stableKey(event.eventHash));
+      giftId = executed.giftId || null;
+      await this.db.query("UPDATE scum_chat_claim_audits SET result='succeeded',gift_id=?,order_id=?,error_code=NULL,error_message=NULL,processed_at=CURRENT_TIMESTAMP(3) WHERE event_id=? AND result='processing'", [giftId, executed.orderId || null, event.id]);
+      return { eventId: Number(event.id), result: 'succeeded', giftId, orderId: executed.orderId || null, idempotent: Boolean(executed.result?.idempotent) };
+    } catch (error) {
+      const manualReview = !(error instanceof ServiceError) || uncertain(error);
+      const result = manualReview ? 'manual_review' : 'failed';
+      await this.db.query('UPDATE scum_chat_claim_audits SET result=?,gift_id=?,error_code=?,error_message=?,processed_at=CURRENT_TIMESTAMP(3) WHERE event_id=? AND result=\'processing\'', [result, giftId, safeCode(error, manualReview ? 'COMMAND_RESULT_UNKNOWN' : 'BUILTIN_COMMAND_FAILED'), safeMessage(error), event.id]);
+      return { eventId: Number(event.id), result, giftId, errorCode: safeCode(error), errorMessage: safeMessage(error), idempotent: false };
+    }
+  }
+}

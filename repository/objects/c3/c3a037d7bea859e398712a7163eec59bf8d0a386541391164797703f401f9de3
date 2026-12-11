@@ -1,0 +1,87 @@
+function normalizeMaintenanceDailyTimes(values = []) {
+  return [...new Set(values.map((value) => String(value || '').trim()).filter((value) => /^([01]\d|2[0-3]):[0-5]\d$/.test(value)))].sort();
+}
+
+function maintenanceDailyTimeValues() {
+  const root = $('#maintenanceDailyTimes');
+  if (!root) return [];
+  return normalizeMaintenanceDailyTimes($$('input[data-maintenance-daily-time]', root).map((input) => input.value));
+}
+
+function renderMaintenanceDailyTimes(values = []) {
+  const root = $('#maintenanceDailyTimes');
+  if (!root) return;
+  const times = normalizeMaintenanceDailyTimes(values);
+  root.innerHTML = times.length
+    ? times.map((time) => `<div class="maintenance-time-row"><input type="time" value="${esc(time)}" data-maintenance-daily-time aria-label="每日维护时间"><button class="btn danger" type="button" data-remove-maintenance-time>删除</button></div>`).join('')
+    : '<p class="maintenance-time-empty">尚未设置每日维护时间，请点击“添加时间”。</p>';
+}
+
+function addMaintenanceDailyTime(value = '') {
+  const current = maintenanceDailyTimeValues();
+  const fallback = value || '03:00';
+  if (!current.includes(fallback)) current.push(fallback);
+  renderMaintenanceDailyTimes(current);
+}
+
+function fillMaintenanceScheduleForm() {
+  const form = $('#maintenanceScheduleForm');
+  if (!form) return;
+  const maintenance = state.config?.maintenance || {};
+  form.elements.scheduleEnabled.checked = maintenance.scheduleEnabled === true;
+  form.elements.minimumProtectionMinutes.value = String(maintenance.minimumProtectionMinutes ?? 5);
+  form.elements.recoverySuccessThreshold.value = String(maintenance.recoverySuccessThreshold ?? 3);
+  form.elements.countdownMinutes.value = (maintenance.countdownMinutes || [30, 15, 10, 5, 1]).join(', ');
+  form.elements.countdownMessage.value = maintenance.countdownMessage || '';
+  form.elements.recoveryMessage.value = maintenance.recoveryMessage || '';
+  renderMaintenanceDailyTimes(maintenance.dailyTimes || []);
+}
+
+async function loadMaintenanceSchedule() {
+  const config = await api('/api/store-settings');
+  state.config = config || {};
+  fillMaintenanceScheduleForm();
+}
+
+$('#addMaintenanceDailyTime')?.addEventListener('click', () => addMaintenanceDailyTime());
+
+$('#maintenanceDailyTimes')?.addEventListener('click', (event) => {
+  const button = event.target.closest('[data-remove-maintenance-time]');
+  if (!button) return;
+  button.closest('.maintenance-time-row')?.remove();
+  if (!$('#maintenanceDailyTimes')?.querySelector('[data-maintenance-daily-time]')) renderMaintenanceDailyTimes([]);
+});
+
+$('#maintenanceScheduleForm')?.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  await withBusy(event.submitter, async () => {
+    const fields = event.currentTarget.elements;
+    const dailyTimes = maintenanceDailyTimeValues();
+    if (fields.scheduleEnabled.checked && !dailyTimes.length) throw new Error('启用周期维护前请至少添加一个每日维护时间');
+
+    const countdownMinutes = fields.countdownMinutes.value
+      .split(/[,，]/)
+      .map((value) => Number(value.trim()))
+      .filter((value) => Number.isInteger(value) && value > 0);
+    if (!countdownMinutes.length) throw new Error('请至少填写一个有效的维护倒计时分钟数');
+
+    const countdownMessage = fields.countdownMessage.value.trim();
+    if (!countdownMessage.includes('{minutes}')) throw new Error('倒计时公告必须包含 {minutes} 占位符');
+
+    const payload = {
+      maintenance: {
+        scheduleEnabled: fields.scheduleEnabled.checked,
+        dailyTimes,
+        minimumProtectionMinutes: Number(fields.minimumProtectionMinutes.value),
+        recoverySuccessThreshold: Number(fields.recoverySuccessThreshold.value),
+        countdownMinutes,
+        countdownMessage,
+        recoveryMessage: fields.recoveryMessage.value.trim()
+      }
+    };
+    const saved = await api('/api/store-settings', { method: 'PUT', body: JSON.stringify(payload) });
+    state.config = saved || state.config;
+    fillMaintenanceScheduleForm();
+    toast('周期维护计划已保存');
+  });
+});

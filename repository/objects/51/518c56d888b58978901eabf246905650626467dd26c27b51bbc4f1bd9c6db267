@@ -1,0 +1,118 @@
+document.addEventListener('click', async (event) => {
+  if (await handleProductCategoryClick(event)) return;
+  if (await handleMembershipClick(event)) return;
+  if (await handleAccountMenuClick(event)) return;
+  if (await handleLotteryDraftClick(event)) return;
+  handleProductCreateClick(event);
+  handleRedeemCreateClick(event);
+  handleRewardCreateClick(event);
+  handleBalanceCreateClick(event);
+  if (await handleManualActionClick(event)) return;
+  if (await handleGiftClick(event)) return;
+  await handleRedeemClick(event);
+  await handleRewardClick(event);
+  await handleProductClick(event);
+  await handleLotteryPoolClick(event);
+  await handleBalanceClick(event);
+  await handleTaskClick(event);
+  await handleAnnouncementClick(event);
+
+});
+
+window.addEventListener('beforeunload', () => {
+  if (state.monitorTimer) clearInterval(state.monitorTimer);
+});
+const adminPagePermissions = { dashboard:'overview', products:'commerce', 'starter-gift':'commerce', 'redeem-codes':'commerce', rewards:'commerce', 'activities-lottery':'commerce', 'stock-market':'commerce', 'cloud-warehouse':'commerce', accounts:'players', membership:'players', 'vehicle-management':'players', 'teleport-management':'players', orders:'fulfillment', 'game-claims':'fulfillment', announcements:'fulfillment', operations:'operations', 'store-settings':'operations', 'maintenance-schedule':'operations', config:'system', 'log-config':'system', 'machine-migration':'system', 'domain-access':'system' };
+function canAccessAdminPage(name) {
+  if (name === 'domain-access') return state.currentUser?.role === 'super_admin';
+  return state.currentUser?.role === 'super_admin' || new Set(state.currentUser?.adminPermissions || []).has(adminPagePermissions[name]);
+}
+function applyAdminNavigationPermissions() {
+  const superAdmin = state.currentUser?.role === 'super_admin';
+  const identity = $('#adminIdentity');
+  if (identity && state.currentUser) {
+    identity.hidden = false;
+    $('#adminIdentityName').textContent = state.currentUser.username || '--';
+    $('#adminIdentityRole').textContent = superAdmin ? '超级管理员' : '后台管理员';
+  }
+  const logout = $('#adminLogout');
+  if (logout) logout.hidden = !state.currentUser;
+  const cleanupButton = $('#openStoreCleanup');
+  if (cleanupButton) cleanupButton.hidden = !superAdmin;
+  const licenseButton = $('#openStoreAuthorizationManagement');
+  if (licenseButton) licenseButton.closest('.store-admin-card').hidden = !superAdmin;
+  $$('.nav-item[data-page]').forEach((button) => { button.hidden = !canAccessAdminPage(button.dataset.page); });
+  $$('.nav-group').forEach((group) => { group.hidden = !$('.nav-item[data-page]:not([hidden])', group); });
+}
+$('#adminLogout')?.addEventListener('click', async () => {
+  const button = $('#adminLogout');
+  if (button) button.disabled = true;
+  try {
+    await api('/api/admin/auth/logout', { method: 'POST', body: '{}' }, false);
+    state.currentUser = null;
+    location.href = '/shop/';
+  } catch (error) {
+    if (button) button.disabled = false;
+    toast(error.message || '退出登录失败');
+  }
+});
+let adminShellInitialized = false;
+
+function clearAdminAuthenticationError() {
+  document.getElementById('adminAuthenticationError')?.remove();
+}
+
+function showAdminAuthenticationError(error) {
+  const mount = document.getElementById('pageMount');
+  if (!mount) return;
+  $$('.page', mount).forEach((page) => page.classList.remove('active'));
+  let panel = document.getElementById('adminAuthenticationError');
+  if (!panel) {
+    panel = document.createElement('section');
+    panel.id = 'adminAuthenticationError';
+    panel.className = 'card admin-authentication-error';
+    panel.setAttribute('role', 'alert');
+    panel.innerHTML = '<h2>后台登录未完成</h2><p data-admin-auth-error></p><button class="button primary" type="button" data-admin-auth-retry>重新登录</button>';
+    mount.prepend(panel);
+    $('[data-admin-auth-retry]', panel).addEventListener('click', async (event) => {
+      event.currentTarget.disabled = true;
+      try { await initialize(); }
+      finally { if (event.currentTarget.isConnected) event.currentTarget.disabled = false; }
+    });
+  }
+  $('[data-admin-auth-error]', panel).textContent = error?.message || '无法验证后台身份，请重新登录。';
+  mount.hidden = false;
+}
+
+async function initialize() {
+  if (!adminShellInitialized) {
+    initializeAdminStickyLayout();
+    initializeTablePagination();
+    adminShellInitialized = true;
+  }
+  const mount = document.getElementById('pageMount');
+  if (mount) mount.hidden = true;
+  try {
+    await requestAdminLogin();
+  } catch (error) {
+    state.currentUser = null;
+    applyAdminNavigationPermissions();
+    showAdminAuthenticationError(error);
+    return false;
+  }
+  clearAdminAuthenticationError();
+  applyAdminNavigationPermissions();
+  const hashPage = decodeURIComponent(window.location.hash.slice(1));
+  const savedPage = pages[hashPage] ? hashPage : sessionStorage.getItem('admin-current-page') || localStorage.getItem('admin-current-page');
+  const fallbackPage = $('.nav-item[data-page]:not([hidden])')?.dataset.page;
+  showPage(pages[savedPage] && canAccessAdminPage(savedPage) ? savedPage : fallbackPage);
+  if (mount) mount.hidden = false;
+  if (state.page !== 'dashboard') loadHealth();
+  return true;
+}
+window.addEventListener('hashchange', () => {
+  const page = decodeURIComponent(window.location.hash.slice(1));
+  if (pages[page] && canAccessAdminPage(page) && page !== state.page) showPage(page);
+});
+initialize();
+setInterval(loadHealth, 30000);

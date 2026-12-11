@@ -1,0 +1,26 @@
+function formatLogTimestamp(value) { return value ? new Date(value).toLocaleString('zh-CN') : '-'; }
+function logConfigPayload(form, includeClear = true) {
+  const data = Object.fromEntries(new FormData(form).entries());
+  const payload = { enabled: form.enabled.checked, protocol: data.protocol, host: data.host.trim(), port: Number(data.port), username: data.username.trim(), password: data.password, privateKey: data.privateKey, passphrase: data.passphrase, hostKeySha256: data.hostKeySha256.trim(), rootDirectory: data.rootDirectory.trim(), allowInsecureFtp: form.allowInsecureFtp.checked };
+  if (includeClear) Object.assign(payload, { clearPassword: form.clearPassword.checked, clearPrivateKey: form.clearPrivateKey.checked, clearPassphrase: form.clearPassphrase.checked });
+  return payload;
+}
+function renderLogConfig(data) {
+  const form = $('#logConfigForm'); if (!form) return;
+  const value = data.settings || {};
+  for (const key of ['protocol','host','port','username','hostKeySha256','rootDirectory']) if (form.elements[key]) form.elements[key].value = value[key] ?? '';
+  form.enabled.checked = Boolean(value.enabled); form.allowInsecureFtp.checked = Boolean(value.allowInsecureFtp);
+  form.password.value = ''; form.privateKey.value = ''; form.passphrase.value = '';
+  form.clearPassword.checked = false; form.clearPrivateKey.checked = false; form.clearPassphrase.checked = false;
+  $('#logPasswordState').textContent = value.hasPassword ? '已保存密码' : '未保存密码';
+  $('#logPrivateKeyState').textContent = value.hasPrivateKey ? '已保存私钥' : '未保存私钥';
+  const status = data.status || {}; $('#logConfigStatus').textContent = status.running ? '正在同步远程游戏日志' : status.lastError || (status.lastSuccessAt ? `最近同步：${formatLogTimestamp(status.lastSuccessAt)}` : '尚未同步');
+}
+async function refreshLogConfig() { try { renderLogConfig(await api('/api/log-config')); } catch (error) { showToast(error.message, 'error'); } }
+function bindLogConfig() {
+  const form = $('#logConfigForm'); if (!form || form.dataset.bound) return; form.dataset.bound = '1';
+  form.addEventListener('submit', async (event) => { event.preventDefault(); try { renderLogConfig(await api('/api/log-config', { method: 'PUT', body: JSON.stringify(logConfigPayload(form)) })); showToast('日志配置已保存'); } catch (error) { showToast(error.message, 'error'); } });
+  $('#testLogConfig').addEventListener('click', async () => { try { const result = await api('/api/log-config/test', { method: 'POST', body: JSON.stringify(logConfigPayload(form, false)) }); const text = `游戏日志目录${result.logs.accessible ? '可访问' : '不可访问'}；服务器配置目录${result.config.accessible ? '可访问' : '不可访问'}`; $('#logConfigStatus').textContent = text; showToast(text, result.ok ? 'success' : 'warning'); } catch (error) { showToast(error.message, 'error'); } });
+  $('#syncRemoteLogs').addEventListener('click', async () => { try { const result = await api('/api/log-config/sync', { method: 'POST', body: '{}' }); showToast(result.lastError || '远程游戏日志同步完成', result.lastError ? 'error' : 'success'); await refreshLogConfig(); } catch (error) { showToast(error.message, 'error'); } });
+}
+window.loadLogConfig = async function loadLogConfigPage() { bindLogConfig(); await refreshLogConfig(); };

@@ -1,0 +1,6 @@
+function loadMachineMigration() {
+  const status = $('#machineMigrationStatus');
+  if (status) status.textContent = '框架已建立';
+}
+
+$('#machineMigrationBack')?.addEventListener('click', () => showPage('config'));

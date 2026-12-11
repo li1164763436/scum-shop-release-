@@ -1,0 +1,83 @@
+{
+  "name": "ssh2-sftp-client",
+  "version": "13.0.1",
+  "description": "ssh2 sftp client for node",
+  "type": "module",
+  "main": "./src/index.js",
+  "types": "./src/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.d.ts",
+      "default": "./src/index.js"
+    }
+  },
+  "files": [
+    "src/index.js",
+    "src/utils.js",
+    "src/constants.js",
+    "src/index.d.ts"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/theophilusx/ssh2-sftp-client.git"
+  },
+  "keywords": [
+    "sftp",
+    "nodejs",
+    "promises"
+  ],
+  "scripts": {
+    "test": "mocha",
+    "coverage": "c8 npm test",
+    "lint": "eslint eslint.config.js \"src/**/*.js\" \"test/**/*.js\" \"examples/**/*.js\"",
+    "types": "tsc -p test/types"
+  },
+  "engines": {
+    "node": ">=22.12"
+  },
+  "author": "Tim Cross",
+  "email": "theophilusx@gmail.com",
+  "funding": {
+    "type": "individual",
+    "url": "https://square.link/u/4g7sPflL"
+  },
+  "contributors": [
+    {
+      "name": "见见 (original author)",
+      "email": "jyu213@gmail.com"
+    }
+  ],
+  "license": "Apache-2.0",
+  "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "@types/node": "^22.20.5",
+    "c8": "^12.0.0",
+    "chai": "^4.5.0",
+    "chai-as-promised": "^7.1.2",
+    "chai-subset": "^1.6.0",
+    "checksum": "^1.0.0",
+    "dotenv": "^17.3.1",
+    "eslint": "^9.6.0",
+    "eslint-config-prettier": "^9.0.0",
+    "eslint-plugin-mocha": "^10.2.0",
+    "eslint-plugin-n": "^17.24.0",
+    "eslint-plugin-promise": "^6.0.0",
+    "eslint-plugin-unicorn": "^65.0.1",
+    "globals": "^17.14.0",
+    "mocha": "^12.0.3",
+    "moment": "^2.29.1",
+    "prettier": "^3.0.3",
+    "through2": "^4.0.2",
+    "typescript": "^7.0.2",
+    "winston": "^3.11.0"
+  },
+  "dependencies": {
+    "@types/ssh2": "^1.15.6",
+    "concat-stream": "^2.0.0",
+    "ssh2": "^1.17.0"
+  },
+  "allowScripts": {
+    "ssh2@1.17.0": true,
+    "cpu-features@0.0.10": true
+  }
+}

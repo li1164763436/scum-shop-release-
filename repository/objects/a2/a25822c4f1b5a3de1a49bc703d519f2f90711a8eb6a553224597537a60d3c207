@@ -1,0 +1,3 @@
+export function logFileWasReplaced(record, stat, stablePathIdentity = false) {
+  return Boolean(record && !stablePathIdentity && Number(record.birthtime_ms) !== Math.round(stat.birthtimeMs));
+}

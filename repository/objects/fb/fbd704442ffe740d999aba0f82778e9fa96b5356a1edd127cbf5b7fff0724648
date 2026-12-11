@@ -1,0 +1,200 @@
+#page-maintenance-schedule .maintenance-schedule-card {
+  margin: 0;
+  min-width: 0;
+}
+
+#page-maintenance-schedule .maintenance-schedule-card > .card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+}
+
+#page-maintenance-schedule .maintenance-schedule-switch {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  color: #405248;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+#page-maintenance-schedule .maintenance-schedule-switch input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: #315d49;
+}
+
+#page-maintenance-schedule .maintenance-schedule-body {
+  display: grid;
+  grid-template-columns: minmax(280px, .85fr) minmax(0, 1.4fr);
+  gap: 18px;
+  padding: 20px;
+}
+
+#page-maintenance-schedule .maintenance-schedule-times {
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid #dce4df;
+  border-radius: 8px;
+  background: #f8faf8;
+}
+
+#page-maintenance-schedule .maintenance-schedule-section-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 14px;
+}
+
+#page-maintenance-schedule .maintenance-schedule-section-head h4 {
+  margin: 0 0 4px;
+  color: #2e4438;
+  font-size: 14px;
+}
+
+#page-maintenance-schedule .maintenance-schedule-section-head p {
+  margin: 0;
+  color: #78867e;
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+#page-maintenance-schedule .maintenance-time-list {
+  display: grid;
+  gap: 9px;
+  margin-bottom: 10px;
+}
+
+#page-maintenance-schedule .maintenance-time-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+}
+
+#page-maintenance-schedule .maintenance-time-row input {
+  width: 100%;
+  min-width: 0;
+}
+
+#page-maintenance-schedule .maintenance-time-row .btn {
+  min-width: 72px;
+}
+
+#page-maintenance-schedule .maintenance-time-empty {
+  margin: 0;
+  padding: 18px 12px;
+  color: #7d8982;
+  border: 1px dashed #ccd7d0;
+  border-radius: 7px;
+  background: #fff;
+  text-align: center;
+  font-size: 11px;
+}
+
+#page-maintenance-schedule .maintenance-schedule-fields {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: start;
+}
+
+#page-maintenance-schedule .maintenance-schedule-fields label {
+  min-width: 0;
+  align-content: start;
+}
+
+#page-maintenance-schedule .maintenance-schedule-fields .maintenance-span-full {
+  grid-column: 1 / -1;
+}
+
+#page-maintenance-schedule .maintenance-schedule-fields textarea {
+  min-height: 88px;
+  resize: vertical;
+}
+
+#page-maintenance-schedule .maintenance-input-unit {
+  min-width: 0;
+  height: 38px;
+  display: flex;
+  align-items: stretch;
+  overflow: hidden;
+  border: 1px solid #d1d9d3;
+  border-radius: 6px;
+  background: #fbfcfb;
+}
+
+#page-maintenance-schedule .maintenance-input-unit:focus-within {
+  border-color: #83a28f;
+  box-shadow: 0 0 0 3px rgba(78, 127, 96, .1);
+}
+
+#page-maintenance-schedule .maintenance-input-unit input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+#page-maintenance-schedule .maintenance-input-unit input:focus {
+  border: 0;
+  box-shadow: none;
+}
+
+#page-maintenance-schedule .maintenance-input-unit b {
+  flex: 0 0 auto;
+  min-width: 48px;
+  padding: 0 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #68776e;
+  background: #eef2ef;
+  border-left: 1px solid #d7ded9;
+  font-size: 10px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+#page-maintenance-schedule .field-hint {
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+#page-maintenance-schedule .form-actions {
+  flex-wrap: wrap;
+}
+
+@media (max-width: 980px) {
+  #page-maintenance-schedule .maintenance-schedule-body {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 680px) {
+  #page-maintenance-schedule .maintenance-schedule-card > .card-head,
+  #page-maintenance-schedule .maintenance-schedule-section-head,
+  #page-maintenance-schedule .form-actions {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  #page-maintenance-schedule .maintenance-schedule-fields {
+    grid-template-columns: 1fr;
+  }
+
+  #page-maintenance-schedule .maintenance-schedule-fields .maintenance-span-full {
+    grid-column: auto;
+  }
+
+  #page-maintenance-schedule .maintenance-schedule-section-head .btn,
+  #page-maintenance-schedule .form-actions .btn {
+    width: 100%;
+  }
+}

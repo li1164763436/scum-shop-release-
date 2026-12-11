@@ -1,0 +1,59 @@
+const KEYWORD_PATTERN = /^[\p{L}\p{N}_+-]{1,20}$/u;
+
+export const BUILTIN_COMMAND_DEFINITIONS = Object.freeze([
+  { key: 'giftClaim', type: 'gift', label: '礼包领取', integrationStatus: 'available', managementPage: 'starter-gift', defaultKeyword: '领取', syntax: '<礼包ID或精确名称>' },
+  { key: 'recycle', type: 'recycle', label: '物品回收', integrationStatus: 'available', managementPage: 'cloud-warehouse', defaultKeyword: '回收', syntax: '<物品ID>' },
+  { key: 'checkin', type: 'checkin', label: '玩家签到', integrationStatus: 'available', managementPage: 'rewards', defaultKeyword: '签到', syntax: '' },
+  { key: 'lottery', type: 'lottery', label: '奖池抽奖', integrationStatus: 'available', managementPage: 'activities-lottery', defaultKeyword: '抽奖', syntax: '<奖池ID> [1|10]' },
+  { key: 'purchase', type: 'purchase', label: '商城购买', integrationStatus: 'available', managementPage: 'products', defaultKeyword: '购买', syntax: '<商品名称> [数量]' },
+  { key: 'membershipPurchase', type: 'membership', label: '会员购买', integrationStatus: 'available', managementPage: 'membership', defaultKeyword: '购买会员', syntax: '<会员等级>' },
+  { key: 'redeem', type: 'redeem', label: '兑换码领取', integrationStatus: 'available', managementPage: 'redeem-codes', defaultKeyword: '兑换', syntax: '<兑换码>' },
+  { key: 'cloudPassPurchase', type: 'cloud_pass', label: '云储证购买', integrationStatus: 'available', managementPage: 'cloud-warehouse', defaultKeyword: '购买云储', syntax: '<通行证类型>' },
+  { key: 'cloudWithdraw', type: 'cloud_withdraw', label: '云储取出', integrationStatus: 'available', managementPage: 'cloud-warehouse', defaultKeyword: '取出', syntax: '<云储物品ID>' },
+  { key: 'cloudMarketBuy', type: 'cloud_buy', label: '云储市场购买', integrationStatus: 'available', managementPage: 'cloud-warehouse', defaultKeyword: '购买云储商品', syntax: '<上架ID>' },
+  { key: 'insurancePurchase', type: 'insure', label: '保险购买', integrationStatus: 'available', managementPage: 'vehicle-management', defaultKeyword: '购买保险', syntax: '<保险策略ID>' },
+  { key: 'insuranceClaim', type: 'ins_claim', label: '保险索赔', integrationStatus: 'available', managementPage: 'vehicle-management', defaultKeyword: '索赔', syntax: '<载具档案ID>' },
+  { key: 'teleport', type: 'teleport', label: '商城传送', integrationStatus: 'available', managementPage: 'teleport-management', defaultKeyword: '传送', syntax: '<目标类型> <目标ID> [目的地ID]' }
+]);
+
+export const BUILTIN_COMMAND_DEFAULTS = Object.freeze({
+  commands: Object.freeze(Object.fromEntries(BUILTIN_COMMAND_DEFINITIONS.map(({ key, defaultKeyword }) => [key, Object.freeze({ enabled: true, keyword: defaultKeyword })])))
+});
+
+export function normalizeBuiltinCommandConfig(value, { recycleCommand = '回收' } = {}) {
+  const source = value?.commands && typeof value.commands === 'object' ? value.commands : {};
+  return {
+    commands: Object.fromEntries(BUILTIN_COMMAND_DEFINITIONS.map((definition) => {
+      const configured = source[definition.key];
+      const legacyKeyword = definition.key === 'recycle' ? recycleCommand : definition.defaultKeyword;
+      return [definition.key, {
+        enabled: configured?.enabled !== false,
+        keyword: String(configured?.keyword || legacyKeyword).trim()
+      }];
+    }))
+  };
+}
+
+export function validateBuiltinCommandKeywords(value, options = {}) {
+  if (value !== undefined && value !== null && (typeof value !== 'object' || Array.isArray(value))) throw new TypeError('内置命令配置必须是对象');
+  if (value && Object.keys(value).some((key) => key !== 'commands')) throw new TypeError('内置命令配置包含未知字段');
+  if (value?.commands !== undefined && (value.commands === null || typeof value.commands !== 'object' || Array.isArray(value.commands))) throw new TypeError('内置命令 commands 必须是对象');
+  const definitions = new Map(BUILTIN_COMMAND_DEFINITIONS.map((item) => [item.key, item]));
+  for (const [key, command] of Object.entries(value?.commands || {})) {
+    if (!definitions.has(key)) throw new TypeError(`未知内置命令“${key}”`);
+    if (!command || typeof command !== 'object' || Array.isArray(command)) throw new TypeError(`内置命令“${key}”配置必须是对象`);
+    if (Object.keys(command).some((field) => !['enabled', 'keyword'].includes(field))) throw new TypeError(`内置命令“${key}”包含未知字段`);
+    if (command.enabled !== undefined && typeof command.enabled !== 'boolean') throw new TypeError(`内置命令“${key}”enabled 必须是布尔值`);
+    if (command.keyword !== undefined && (typeof command.keyword !== 'string' || !KEYWORD_PATTERN.test(command.keyword.trim()))) throw new TypeError(`内置命令“${key}”关键词格式无效`);
+  }
+  const normalized = normalizeBuiltinCommandConfig(value, options);
+  const used = new Map();
+  for (const definition of BUILTIN_COMMAND_DEFINITIONS) {
+    const command = normalized.commands[definition.key];
+    if (!KEYWORD_PATTERN.test(command.keyword)) throw new TypeError(`内置命令“${definition.key}”关键词格式无效`);
+    if (!command.enabled) continue;
+    if (used.has(command.keyword)) throw new TypeError(`内置命令关键词“${command.keyword}”重复`);
+    used.set(command.keyword, definition.key);
+  }
+  return normalized;
+}

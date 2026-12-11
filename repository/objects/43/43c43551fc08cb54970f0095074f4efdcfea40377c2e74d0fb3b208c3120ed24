@@ -1,0 +1,140 @@
+import { randomUUID } from 'node:crypto';
+import { sendMessageToOnlinePlayers } from './announcement-worker.js';
+import { safeMessage } from '../utils/redactor.js';
+
+function errorMessage(error) { return safeMessage(error, '维护公告发送失败').slice(0, 500); }
+function nextDailySchedule(nowMs, dailyTimes, countdownMinutes) {
+  const maxCountdownMinutes = Math.max(0, ...(countdownMinutes || []).map(Number).filter(Number.isFinite));
+  const earliestMs = nowMs + maxCountdownMinutes * 60000;
+  const now = new Date(nowMs);
+  for (let dayOffset = 0; dayOffset <= 1; dayOffset += 1) {
+    const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() + dayOffset, 0, 0, 0, 0);
+    for (const time of dailyTimes || []) {
+      const match = /^(\d{2}):(\d{2})$/.exec(String(time));
+      if (!match) continue;
+      const candidate = new Date(day.getFullYear(), day.getMonth(), day.getDate(), Number(match[1]), Number(match[2]), 0, 0);
+      if (candidate.getTime() >= earliestMs) return candidate;
+    }
+  }
+  return null;
+}
+
+export class MaintenanceWorker {
+  constructor({ db, store, service, clients, logger, clock = () => Date.now(), setTimeout: setTimer = globalThis.setTimeout, clearTimeout: clearTimer = globalThis.clearTimeout }) {
+    this.db = db; this.store = store; this.service = service; this.clients = clients; this.logger = logger; this.clock = clock; this.setTimer = setTimer; this.clearTimer = clearTimer;
+    this.timer = null; this.activeTick = null; this.enabled = false; this.running = false; this.stopped = true; this.pollIntervalMs = null;
+    this.lastError = null; this.lastCompletedAt = null; this.ticks = 0; this.announcementsClaimed = 0; this.announcementsSent = 0; this.announcementsFailed = 0; this.recoveryEvaluations = 0;
+  }
+  status() { return { enabled: this.enabled, running: this.running, polling: Boolean(this.timer), pollIntervalMs: this.pollIntervalMs, lastCompletedAt: this.lastCompletedAt, lastError: this.lastError, ticks: this.ticks, announcementsClaimed: this.announcementsClaimed, announcementsSent: this.announcementsSent, announcementsFailed: this.announcementsFailed, recoveryEvaluations: this.recoveryEvaluations }; }
+  async start() { this.stopped = false; return this.reconfigure(); }
+  async reconfigure() {
+    const config = await this.store.read();
+    this.enabled = Boolean(config.maintenance.enabled); this.pollIntervalMs = config.maintenance.pollIntervalMs;
+    this.clearSchedule();
+    if (!this.enabled) { this.stopped = true; await this.drain(); return this.status(); }
+    this.stopped = false; void this.tick(); return this.status();
+  }
+  clearSchedule() { if (this.timer) this.clearTimer(this.timer); this.timer = null; }
+  schedule() {
+    if (!this.enabled || this.stopped || this.timer) return;
+    this.timer = this.setTimer(() => { this.timer = null; void this.tick(); }, this.pollIntervalMs); this.timer?.unref?.();
+  }
+  stop() { this.stopped = true; this.clearSchedule(); }
+  async drain() { await this.activeTick; }
+  async stopAndDrain() { this.stop(); await this.drain(); }
+  async tick() {
+    if (this.running || !this.enabled || this.stopped) return false;
+    this.activeTick = this.performTick();
+    try { return await this.activeTick; } finally { this.activeTick = null; this.schedule(); }
+  }
+  async performTick() {
+    this.running = true; this.ticks += 1;
+    try {
+      const config = await this.store.read();
+      await this.sendPendingRecoveries(config);
+      let current = await this.service.current();
+      let active = current.active;
+      if (!active && config.maintenance.scheduleEnabled && config.maintenance.dailyTimes?.length) {
+        const scheduledAt = nextDailySchedule(this.clock(), config.maintenance.dailyTimes, config.maintenance.countdownMinutes);
+        if (scheduledAt) {
+          try {
+            await this.service.create({ title: '周期维护', reason: '每日周期维护', scheduledAt: scheduledAt.toISOString() }, 'system:daily-schedule');
+          } catch (error) {
+            if (error?.code !== 'ACTIVE_MAINTENANCE_EXISTS') throw error;
+          }
+          current = await this.service.current();
+          active = current.active;
+        }
+      }
+      if (!active) return true;
+      if (['scheduled', 'countdown'].includes(active.state)) {
+        const scheduledAt = new Date(active.scheduledAt).getTime();
+        const remainingMs = scheduledAt - this.clock();
+        for (const mark of this.dueMarks(config.maintenance.countdownMinutes, current.runs, remainingMs)) {
+          await this.sendRun(active.id, mark, new Date(scheduledAt - mark * 60000), config.maintenance.countdownMessage.replaceAll('{minutes}', String(mark)));
+          if (active.state === 'scheduled') await this.service.markCountdown(active.id);
+        }
+        if (remainingMs <= 0) await this.service.beginMaintenance(active.id, 'system');
+      } else if (active.state === 'maintenance') {
+        await this.service.markAwaitingRecovery(active.id, config.maintenance.minimumProtectionMinutes);
+      } else if (['awaiting_recovery', 'awaiting_manual_confirmation'].includes(active.state)) {
+        this.recoveryEvaluations += 1;
+        const evaluated = await this.service.evaluateRecovery(active.id, config.maintenance.recoverySuccessThreshold, config.monitoring.pollIntervalMs);
+        if (evaluated.state === 'completed') await this.sendPendingRecoveries(config);
+      }
+      this.lastError = null; return true;
+    } catch (error) {
+      this.lastError = errorMessage(error); this.logger.error('维护 Worker 执行失败', { component: 'maintenance', error: this.lastError }); return false;
+    } finally { this.lastCompletedAt = new Date(this.clock()).toISOString(); this.running = false; }
+  }
+  dueMarks(marks, runs, remainingMs) {
+    if (remainingMs <= 0) return [];
+    const sent = new Set(runs.map((run) => run.minuteMark));
+    const due = marks.filter((mark) => remainingMs <= mark * 60000).sort((a, b) => a - b);
+    return due.length && !sent.has(due[0]) ? [due[0]] : [];
+  }
+  async claimRun(maintenanceId, minuteMark, scheduledFor) {
+    try {
+      const result = await this.db.query("INSERT INTO maintenance_announcement_runs (maintenance_id,minute_mark,scheduled_for,status) VALUES (?,?,?,'claimed')", [maintenanceId, minuteMark, scheduledFor]);
+      this.announcementsClaimed += 1; return result.insertId;
+    } catch (error) { if (error?.code === 'ER_DUP_ENTRY' || error?.errno === 1062) return null; throw error; }
+  }
+  async sendRun(maintenanceId, minuteMark, scheduledFor, message) {
+    const runId = await this.claimRun(maintenanceId, minuteMark, scheduledFor);
+    if (!runId) return null;
+    try {
+      const config = await this.store.read();
+      const stats = await sendMessageToOnlinePlayers({ clients: this.clients, config, logger: this.logger, message, context: { component: 'maintenance', maintenanceId, minuteMark } });
+      const status = stats.failed === 0 ? 'success' : stats.sent > 0 ? 'partial' : 'failed';
+      await this.db.query('UPDATE maintenance_announcement_runs SET status=?,sent_count=?,failed_count=?,last_error=?,completed_at=CURRENT_TIMESTAMP(3) WHERE id=?', [status, stats.sent, stats.failed, stats.lastError, runId]);
+      this.announcementsSent += stats.sent; this.announcementsFailed += stats.failed; return stats;
+    } catch (error) {
+      const clean = errorMessage(error);
+      await this.db.query("UPDATE maintenance_announcement_runs SET status='failed',failed_count=1,last_error=?,completed_at=CURRENT_TIMESTAMP(3) WHERE id=?", [clean, runId]);
+      this.announcementsFailed += 1; return { sent: 0, failed: 1, total: 0, lastError: clean };
+    }
+  }
+  async sendPendingRecoveries(config) {
+    const pending = await this.db.query("SELECT id,maintenance_id AS maintenanceId FROM maintenance_announcement_runs WHERE minute_mark=-2 AND attempt_count<3 AND (status='pending' OR (status IN ('claimed','failed') AND started_at<DATE_SUB(CURRENT_TIMESTAMP(3), INTERVAL 5 MINUTE))) ORDER BY id ASC LIMIT 10");
+    for (const run of pending) {
+      const token = randomUUID();
+      const claimed = await this.db.query("UPDATE maintenance_announcement_runs SET status='claimed',claim_token=?,attempt_count=attempt_count+1,started_at=CURRENT_TIMESTAMP(3) WHERE id=? AND attempt_count<3 AND (status='pending' OR (status IN ('claimed','failed') AND started_at<DATE_SUB(CURRENT_TIMESTAMP(3), INTERVAL 5 MINUTE)))", [token, run.id]);
+      if (!claimed.affectedRows) continue;
+      try {
+        const stats = await sendMessageToOnlinePlayers({ clients: this.clients, config, logger: this.logger, message: config.maintenance.recoveryMessage, context: { component: 'maintenance', maintenanceId: Number(run.maintenanceId), event: 'auto_recovered' } });
+        const status = stats.failed === 0 ? 'success' : stats.sent > 0 ? 'partial' : 'failed';
+        await this.db.query('UPDATE maintenance_announcement_runs SET status=?,sent_count=?,failed_count=?,last_error=?,completed_at=CURRENT_TIMESTAMP(3) WHERE id=? AND status=\'claimed\' AND claim_token=?', [status, stats.sent, stats.failed, stats.lastError, run.id, token]);
+        this.announcementsSent += stats.sent; this.announcementsFailed += stats.failed;
+      } catch (error) {
+        const clean = errorMessage(error);
+        await this.db.query("UPDATE maintenance_announcement_runs SET status='failed',failed_count=1,last_error=?,completed_at=CURRENT_TIMESTAMP(3) WHERE id=? AND status='claimed' AND claim_token=?", [clean, run.id, token]);
+        this.announcementsFailed += 1;
+      }
+    }
+    return pending.length;
+  }
+  async sendRecovery(maintenanceId) {
+    const config = await this.store.read();
+    return sendMessageToOnlinePlayers({ clients: this.clients, config, logger: this.logger, message: config.maintenance.recoveryMessage, context: { component: 'maintenance', maintenanceId, event: 'recovered' } });
+  }
+}

@@ -1,0 +1,42 @@
+async function openStoreCleanupModal() {
+  if (state.currentUser?.role !== 'super_admin') throw new Error('仅超级管理员可以清理数据');
+  const catalog = await api('/api/store-settings/cleanup');
+  openModal({
+    title: '清理日志与数据库',
+    description: '清理后无法撤销，请先确认备份。仅超级管理员可执行。',
+    submitText: '执行清理',
+    body: `<section id="storeCleanupModal" class="store-cleanup-modal full">
+      <label>清理类型<select name="cleanupType"><option value="logs">日志</option><option value="database">数据库</option></select></label>
+      <label>保留范围<select name="retentionDays"><option value="30">保留最近 30 天</option><option value="7">保留最近 7 天</option><option value="90">保留最近 90 天</option><option value="365">保留最近 365 天</option><option value="0">清理全部可清理内容</option></select><small>按记录时间或归档文件修改时间清理。有效会话和有效验证始终保留。</small></label>
+      <fieldset id="storeCleanupContents"><legend>选择清理内容</legend></fieldset>
+      <p class="store-cleanup-notice">当前正在写入的日志、原始游戏日志、订单、余额、库存、发货、领取及审计凭证均保留。数据库清理不会重置商城，也不保证立即缩小数据库文件。</p>
+      <label>输入“确认清理”<input name="confirmation" required autocomplete="off" placeholder="确认清理"></label>
+    </section>`,
+    onSubmit: async (form) => {
+      const contents = $$('input[name="cleanupContent"]:checked', form).map((input) => input.value);
+      if (!contents.length) throw new Error('请至少选择一项清理内容');
+      if (form.elements.confirmation.value !== '确认清理') throw new Error('请输入“确认清理”');
+      const result = await api('/api/store-settings/cleanup', { method: 'POST', body: JSON.stringify({ type: form.elements.cleanupType.value, contents, retentionDays: Number(form.elements.retentionDays.value), confirmation: form.elements.confirmation.value }) });
+      closeModal();
+      const rows = result.results || [];
+      openModal({ title: '清理完成', description: '以下为本次实际清理结果。', submitText: '关闭', body: `<section class="store-cleanup-modal full" role="status">${rows.map((item) => `<p><strong>${esc(item.label || item.key)}</strong>：${Number(item.deleted) || 0} ${result.type === 'logs' ? '个文件' : '条记录'}</p>`).join('') || '<p>清理已完成。</p>'}</section>`, onSubmit: async () => closeModal() });
+      $('#modalBackdrop').classList.add('centered-modal');
+      toast('清理已完成');
+    }
+  });
+  $('#modalBackdrop').classList.add('centered-modal');
+  $('#submitModal').classList.add('danger');
+  const form = $('#modalForm');
+  const renderContents = () => {
+    const type = form.elements.cleanupType.value;
+    const items = catalog[type] || [];
+    $('#storeCleanupContents').innerHTML = `<legend>选择清理内容</legend>${items.map((item) => `<label class="store-cleanup-option"><input type="checkbox" name="cleanupContent" value="${esc(item.key)}"><span><strong>${esc(item.label)}</strong><small>${esc(item.description || '')}</small></span></label>`).join('') || '<p>暂无可清理内容</p>'}`;
+    form.elements.confirmation.value = '';
+  };
+  form.elements.cleanupType.addEventListener('change', renderContents);
+  form.elements.retentionDays.addEventListener('change', () => { form.elements.confirmation.value = ''; });
+  $('#storeCleanupContents').addEventListener('change', () => { form.elements.confirmation.value = ''; });
+  renderContents();
+}
+
+$('#openStoreCleanup')?.addEventListener('click', () => withBusy($('#openStoreCleanup'), openStoreCleanupModal));

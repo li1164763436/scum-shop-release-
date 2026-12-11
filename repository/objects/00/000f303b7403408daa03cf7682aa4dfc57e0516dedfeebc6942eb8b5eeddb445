@@ -1,0 +1,134 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { ServiceError } from './commerce-service.js';
+
+const RETENTION_DAYS = new Set([0, 7, 30, 90, 365]);
+const CONFIRMATION = '确认清理';
+
+function serviceError(message, status = 400) {
+  return new ServiceError(message, status, 'STORE_CLEANUP_ERROR');
+}
+
+const LOGS = Object.freeze({
+  combinedArchive: { label: '应用综合日志归档', file: /^combined\d+\.log$/, description: '仅清理 root/logs 中按序号轮转的 combined 日志归档；保留当前 combined.log。' },
+  errorArchive: { label: '应用错误日志归档', file: /^error\d+\.log$/, description: '仅清理 root/logs 中按序号轮转的 error 日志归档；保留当前 error.log。' }
+});
+
+const DATABASE = Object.freeze({
+  presenceEvents: { label: '玩家上下线事件', description: '按 observed_at 清理；会影响玩家登退明细。', sql: 'DELETE FROM player_presence_events WHERE observed_at < ? OR ? IS NULL', timeField: 'observed_at', all: true },
+  killEvents: { label: '击杀事件', description: '按 event_time 清理；会影响击杀排行榜。', sql: 'DELETE FROM scum_kill_events WHERE event_time < ? OR ? IS NULL', timeField: 'event_time', all: true },
+  parseFailures: { label: 'SCUM 日志解析失败记录', description: '按解析失败记录 created_at 清理。', sql: 'DELETE FROM scum_log_parse_failures WHERE created_at < ? OR ? IS NULL', timeField: 'created_at', all: true },
+  expiredSessions: { label: '已失效商城会话', description: '只清理已到期或已撤销的会话；不清理仍有效会话。', sql: 'DELETE FROM shop_sessions WHERE expires_at < ? OR revoked_at < ?', timeField: 'expires_at / revoked_at', all: false },
+  expiredBindChallenges: { label: '已失效 Steam 绑定挑战', description: '只清理已到期、已消费或已作废的挑战；不清理仍有效挑战。', sql: 'DELETE FROM steam_bind_challenges WHERE expires_at < ? OR consumed_at < ? OR invalidated_at < ?', timeField: 'expires_at / consumed_at / invalidated_at', all: false }
+});
+
+function validateRequest(input) {
+  if (!input || typeof input !== 'object' || Array.isArray(input) || Object.keys(input).some(key => !['type', 'contents', 'retentionDays', 'confirmation'].includes(key))) throw serviceError('清理请求格式无效');
+  const { type, contents, retentionDays, confirmation } = input;
+  if (!['logs', 'database'].includes(type)) throw serviceError('清理类型无效');
+  if (!Array.isArray(contents) || contents.length === 0) throw serviceError('清理项目不能为空');
+  if (new Set(contents).size !== contents.length || contents.some((key) => typeof key !== 'string')) throw serviceError('清理项目无效');
+  const catalog = type === 'logs' ? LOGS : DATABASE;
+  if (contents.some((key) => !Object.hasOwn(catalog, key))) throw serviceError('清理项目无效');
+  if (!RETENTION_DAYS.has(retentionDays)) throw serviceError('保留天数无效');
+  if (confirmation !== CONFIRMATION) throw serviceError('确认文本不匹配');
+}
+
+function cutoffAt(now, days) {
+  return new Date(now.getTime() - days * 86400000);
+}
+
+function affectedRows(result) {
+  if (result && Number.isFinite(result.affectedRows)) return result.affectedRows;
+  return 0;
+}
+
+export class StoreCleanupService {
+  constructor({ db, logger, root, clock = () => new Date() }) {
+    if (typeof root !== 'string' || !root) throw new TypeError('清理服务依赖无效');
+    this.db = db;
+    this.logger = logger;
+    this.root = path.resolve(root);
+    this.clock = clock;
+    this.busy = false;
+  }
+
+  catalog() {
+    return {
+      logs: Object.entries(LOGS).map(([key, item]) => ({ key, label: item.label, description: item.description })),
+      database: Object.entries(DATABASE).map(([key, item]) => ({ key, label: item.label, description: item.description }))
+    };
+  }
+
+  async execute(input, actor) {
+    validateRequest(input);
+    const { type, contents, retentionDays } = input;
+    if (this.busy) throw serviceError('清理任务正在执行', 409);
+    if (!this.logger?.info) throw serviceError('清理审计服务未就绪', 503);
+    if (type === 'database' && !this.db?.transaction) throw serviceError('清理数据库服务未就绪', 503);
+    if (actor === null || actor === undefined) throw serviceError('操作人无效');
+    this.busy = true;
+    try {
+      const now = new Date(this.clock());
+      if (!(now instanceof Date) || Number.isNaN(now.getTime())) throw new TypeError('清理时钟无效');
+      const cutoff = cutoffAt(now, retentionDays);
+      const results = type === 'logs'
+        ? await this.cleanLogs(contents, retentionDays, cutoff)
+        : await this.cleanDatabase(contents, retentionDays, cutoff, now);
+      this.logger.info('store cleanup completed', { type, contents, retentionDays, cutoff: retentionDays === 0 ? null : cutoff.toISOString(), actor, results });
+      return { type, retentionDays, cutoff: retentionDays === 0 ? null : cutoff.toISOString(), results };
+    } catch (error) {
+      this.logger.info('store cleanup failed', { type, contents, retentionDays, actor, partialResults: error.cleanupResults || [], errorCode: error.code || 'CLEANUP_FAILED' });
+      throw error;
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  async cleanDatabase(contents, retentionDays, cutoff, now) {
+    return this.db.transaction(async (tx) => {
+      const results = [];
+      for (const key of contents) {
+        const item = DATABASE[key];
+        const params = item.all
+          ? [retentionDays === 0 ? null : cutoff, retentionDays === 0 ? null : cutoff]
+          : Array(key === 'expiredSessions' ? 2 : 3).fill(retentionDays === 0 ? now : cutoff);
+        const result = await tx.query(item.sql, params);
+        results.push({ key, label: item.label, deleted: affectedRows(result), cutoff: item.all && retentionDays === 0 ? null : cutoff.toISOString(), timeField: item.timeField });
+      }
+      return results;
+    });
+  }
+
+  async cleanLogs(contents, retentionDays, cutoff) {
+    const logDir = path.join(this.root, 'logs');
+    const rootInfo = await fs.lstat(this.root);
+    const dirInfo = await fs.lstat(logDir).catch(error => { if (error.code === 'ENOENT') return null; throw error; });
+    if (!dirInfo) return contents.map(key => ({ key, label: LOGS[key].label, deleted: 0 }));
+    if (!rootInfo.isDirectory() || rootInfo.isSymbolicLink() || !dirInfo.isDirectory() || dirInfo.isSymbolicLink()) throw serviceError('日志目录无效或为符号链接');
+    const entries = await fs.readdir(logDir, { withFileTypes: true });
+    const results = [];
+    try {
+      for (const key of contents) {
+        const item = LOGS[key];
+        const result = { key, label: item.label, deleted: 0, cutoff: retentionDays === 0 ? null : cutoff.toISOString(), timeField: 'mtime' };
+        results.push(result);
+        for (const entry of entries) {
+          if (!item.file.test(entry.name)) continue;
+          const filePath = path.join(logDir, entry.name);
+          const info = await fs.lstat(filePath).catch(error => { if (error.code === 'ENOENT') return null; throw error; });
+          if (!info) continue;
+          if (info.isSymbolicLink()) throw serviceError('拒绝清理符号链接');
+          if (!info.isFile() || (retentionDays > 0 && info.mtimeMs >= cutoff.getTime())) continue;
+          try { await fs.unlink(filePath); }
+          catch (error) { if (error.code === 'ENOENT') continue; throw error; }
+          result.deleted += 1;
+        }
+      }
+    } catch (error) {
+      error.cleanupResults = results;
+      throw error;
+    }
+    return results;
+  }
+}

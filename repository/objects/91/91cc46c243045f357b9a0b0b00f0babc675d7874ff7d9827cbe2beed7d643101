@@ -1,0 +1,32 @@
+export class RemoteLogWorker {
+  constructor({ store, service, setTimeout: setTimer = globalThis.setTimeout, clearTimeout: clearTimer = globalThis.clearTimeout } = {}) {
+    this.store = store;
+    this.service = service;
+    this.setTimer = setTimer;
+    this.clearTimer = clearTimer;
+    this.timer = null;
+    this.stopped = true;
+    this.enabled = false;
+    this.pollIntervalMs = 5000;
+  }
+  status() { return { enabled: this.enabled, polling: Boolean(this.timer), pollIntervalMs: this.pollIntervalMs, ...this.service.status() }; }
+  async start() { this.stopped = false; return this.reconfigure(); }
+  async reconfigure() {
+    this.clearSchedule();
+    const config = await this.store.read();
+    this.enabled = Boolean(config.remoteLogs?.enabled);
+    this.pollIntervalMs = Number(config.scumLogs?.pollIntervalMs) || 5000;
+    if (!this.enabled) { this.stopped = true; this.service.cancel(); await this.service.drain(); return this.status(); }
+    this.stopped = false;
+    void this.tick();
+    return this.status();
+  }
+  clearSchedule() { if (this.timer) this.clearTimer(this.timer); this.timer = null; }
+  schedule() {
+    if (this.stopped || !this.enabled || this.timer) return;
+    this.timer = this.setTimer(() => { this.timer = null; void this.tick(); }, this.pollIntervalMs);
+    this.timer?.unref?.();
+  }
+  async tick() { try { await this.service.sync(); } finally { this.schedule(); } }
+  async stopAndDrain() { this.stopped = true; this.clearSchedule(); this.service.cancel(); await this.service.drain(); }
+}

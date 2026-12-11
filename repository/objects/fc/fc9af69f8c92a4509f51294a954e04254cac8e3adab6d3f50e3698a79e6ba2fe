@@ -1,0 +1,53 @@
+<section class="page store-settings-page" id="page-store-settings">
+  <div class="page-toolbar">
+    <div><span class="section-kicker">STORE SETTINGS</span><h2>商城设置</h2><p>集中管理网站入口、后台任务、日志采集、维护策略和后台授权。</p></div>
+    <button id="openStoreCleanup" class="btn danger" type="button" hidden>清理</button>
+  </div>
+
+  <div class="store-settings-grid">
+    <form id="storeWebsiteForm" class="card form-card store-service-card">
+      <div class="card-head"><div><span class="store-settings-icon" aria-hidden="true">◎</span><h3>网站服务</h3><p>设置商城网站端口和前台背景图。</p></div></div>
+      <div class="form-grid store-settings-fields">
+        <label>网站端口<span class="store-settings-input-unit"><input id="sitePortValue" name="sitePort" type="number" min="1" max="65535" step="1" inputmode="numeric" required><b>端口</b></span><span class="field-hint">修改后商城服务将重启并更新防火墙规则。</span></label>
+        <label>网站背景图<input name="websiteBackgroundFile" type="file" accept="image/jpeg,image/png,image/webp,image/gif"><span class="field-hint" id="websiteBackgroundState">支持 JPG、PNG、WebP、GIF，最大 8MB。</span></label>
+      </div>
+      <div class="form-actions"><span class="save-note">修改端口需要系统配置权限</span><button class="btn primary" type="submit">保存网站设置</button></div>
+    </form>
+
+    <form id="storeWorkerForm" class="card form-card store-service-card">
+      <div class="card-head"><div><span class="store-settings-icon" aria-hidden="true">⇢</span><h3>发货设置</h3><p>控制发货任务刷新与命令发送速度。</p></div></div>
+      <div class="form-grid store-settings-fields">
+        <label>发货刷新<span class="store-settings-input-unit"><input name="workerPollSeconds" type="number" min="1" max="3600" step="1" required><b>秒</b></span></label>
+        <label>发货速度<span class="store-settings-input-unit"><input name="workerCommandIntervalMs" type="number" min="0" max="5000" step="1" required><b>毫秒</b></span></label>
+        <p class="store-settings-note" id="workerBridgeReason">失败任务固定最多尝试 3 次；发货速度作用于同一任务内的多条物品命令。</p>
+      </div>
+      <div class="form-actions"><button class="btn primary" type="submit">保存发货设置</button></div>
+    </form>
+
+    <form id="storeMonitoringForm" class="card form-card store-service-card">
+      <div class="card-head"><div><span class="store-settings-icon" aria-hidden="true">▦</span><h3>服务器设置</h3><p>控制服务器信息、公告巡查和数据保留周期。</p></div></div>
+      <div class="form-grid store-settings-fields">
+        <label>信息与公告刷新<span class="store-settings-input-unit"><input name="monitoringPollSeconds" type="number" min="5" max="60" step="1" required><b>秒</b></span><span class="field-hint">服务器信息与定时公告使用相同巡查间隔。</span></label>
+        <label>数据保留<span class="store-settings-input-unit"><input name="monitoringRetentionDays" type="number" min="1" max="90" step="1" required><b>天</b></span></label>
+      </div>
+      <div class="form-actions"><button class="btn primary" type="submit">保存服务器设置</button></div>
+    </form>
+
+    <form id="storeLogsForm" class="card form-card store-service-card">
+      <div class="card-head"><div><span class="store-settings-icon" aria-hidden="true">志</span><h3>日志设置</h3><p>统一管理游戏日志、聊天日志和内置命令参数。</p></div></div>
+      <div class="form-grid store-settings-fields log-settings-fields">
+        <label>日志巡查<span class="store-settings-input-unit"><input name="scumLogsPollSeconds" type="number" min="1" max="300" step="1" required><b>秒</b></span><span class="field-hint">游戏日志与聊天日志使用相同巡查间隔。</span></label>
+        <label>日志保留<span class="store-settings-input-unit"><input name="scumLogsRetentionDays" type="number" min="1" max="3650" step="1" required><b>天</b></span><span class="field-hint">游戏日志与聊天日志使用相同保留天数。</span></label>
+        <label>内置前缀<input name="claimPrefix" maxlength="20" autocomplete="off" required><span class="field-hint">所有聊天内置命令共用此前缀。</span></label>
+        <div class="store-builtin-command-entry"><span>内置命令</span><button class="btn secondary" id="openBuiltinCommandManagement" type="button">管理内置命令</button><small id="builtinCommandSummary">正在读取命令目录</small></div>
+      </div>
+      <div class="form-actions"><button class="btn primary" type="submit">保存日志设置</button></div>
+    </form>
+
+    <section class="card store-service-card store-admin-card" hidden>
+      <div class="card-head"><div><span class="store-settings-icon" aria-hidden="true">授</span><h3>授权管理</h3><p>按 SteamID 授予、编辑或取消后台管理员权限。</p></div></div>
+      <div class="store-admin-summary"><strong>后台访问授权</strong><span>仅超级管理员可以管理。玩家须先注册商城账号。</span></div>
+      <div class="form-actions"><button class="btn primary" id="openStoreAuthorizationManagement" type="button">管理授权</button></div>
+    </section>
+  </div>
+</section>

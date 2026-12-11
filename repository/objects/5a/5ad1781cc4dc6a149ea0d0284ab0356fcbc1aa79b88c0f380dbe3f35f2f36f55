@@ -1,0 +1,30 @@
+<section class="page maintenance-schedule-page" id="page-maintenance-schedule">
+  <div class="page-toolbar">
+    <div><span class="section-kicker">MAINTENANCE SCHEDULE</span><h2>周期维护计划</h2><p>按每天固定时间自动进入维护流程；游戏服务器仍由管理员手动重启。</p></div>
+  </div>
+
+  <form id="maintenanceScheduleForm" class="card form-card maintenance-schedule-card">
+    <div class="card-head">
+      <div><h3>每日维护计划</h3><p>到达计划时间后暂停依赖游戏服务器的业务，等待保护时间结束并连续确认服务器恢复后自动解除维护。</p></div>
+      <label class="maintenance-schedule-switch"><input name="scheduleEnabled" type="checkbox"><span>启用周期维护</span></label>
+    </div>
+
+    <div class="maintenance-schedule-body">
+      <section class="maintenance-schedule-times" aria-labelledby="maintenanceDailyTimesTitle">
+        <div class="maintenance-schedule-section-head"><div><h4 id="maintenanceDailyTimesTitle">每天维护时间</h4><p>支持一天多个时间点，使用 24 小时制 HH:mm。</p></div><button id="addMaintenanceDailyTime" class="btn secondary" type="button">添加时间</button></div>
+        <div id="maintenanceDailyTimes" class="maintenance-time-list"></div>
+        <p class="field-hint">例如 06:00、14:00、22:00。时间点会自动去重并按时间排序。</p>
+      </section>
+
+      <div class="form-grid maintenance-schedule-fields">
+        <label>最短维护保护时间<span class="maintenance-input-unit"><input name="minimumProtectionMinutes" type="number" min="0" max="1440" step="1" required><b>分钟</b></span><span class="field-hint">维护开始后的最短保护时间，期间即使服务器已可查询也不会提前恢复。</span></label>
+        <label>连续恢复确认次数<span class="maintenance-input-unit"><input name="recoverySuccessThreshold" type="number" min="1" max="20" step="1" required><b>次</b></span><span class="field-hint">保护时间结束后，连续健康查询达到该次数才自动恢复业务。</span></label>
+        <label class="maintenance-span-full">倒计时节点<input name="countdownMinutes" maxlength="100" placeholder="30, 15, 10, 5, 1" required><span class="field-hint">使用逗号分隔分钟数；维护开始前在这些节点向在线玩家发送公告。</span></label>
+        <label class="maintenance-span-full">倒计时公告<textarea name="countdownMessage" maxlength="500" required></textarea><span class="field-hint">必须包含 {minutes} 占位符。</span></label>
+        <label class="maintenance-span-full">恢复公告<textarea name="recoveryMessage" maxlength="500" required></textarea><span class="field-hint">服务器恢复稳定并自动解除维护后发送给在线玩家。</span></label>
+      </div>
+    </div>
+
+    <div class="form-actions"><span class="save-note">维护状态检查间隔由系统固定管理，不在此页面配置。</span><button class="btn primary" type="submit">保存周期维护计划</button></div>
+  </form>
+</section>

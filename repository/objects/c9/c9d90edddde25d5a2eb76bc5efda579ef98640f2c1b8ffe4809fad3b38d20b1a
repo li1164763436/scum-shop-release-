@@ -1,0 +1,21 @@
+<section class="page log-config-page" id="page-log-config">
+  <div class="page-toolbar"><div><span class="section-kicker">REMOTE LOGS</span><h2>日志配置</h2><p>配置远程 SCUM 日志的只读下载连接。</p></div></div>
+  <div class="tabs config-tabs" role="navigation" aria-label="对接配置副导航"><button class="tab active" type="button" aria-current="page">日志配置</button></div>
+  <form id="logConfigForm" class="card form-card">
+    <div class="card-head"><div><h3>FTP / SFTP 连接</h3><p>游戏日志下载到商城受控缓存；服务器配置目录当前只检测可访问性。</p></div><label class="switch"><input name="enabled" type="checkbox"><span></span>启用</label></div>
+    <div class="form-grid log-config-grid">
+      <label>连接协议<select name="protocol"><option value="sftp">SFTP</option><option value="ftp">FTP</option></select></label>
+      <label>主机<input name="host" maxlength="255" autocomplete="off" placeholder="logs.example.com"></label>
+      <label>端口<input name="port" type="number" min="1" max="65535" required></label>
+      <label>用户名<input name="username" maxlength="255" autocomplete="off"></label>
+      <label>密码<input name="password" type="password" maxlength="1000" autocomplete="new-password" placeholder="留空保持现有密码"><span class="field-hint" id="logPasswordState"></span><span class="log-config-clear"><input name="clearPassword" type="checkbox">清除已保存密码</span></label>
+      <label>SFTP 私钥<textarea name="privateKey" rows="3" maxlength="65536" autocomplete="off" placeholder="留空保持现有私钥"></textarea><span class="field-hint" id="logPrivateKeyState"></span><span class="log-config-clear"><input name="clearPrivateKey" type="checkbox">清除已保存私钥</span></label>
+      <label>私钥口令<input name="passphrase" type="password" maxlength="1000" autocomplete="new-password" placeholder="留空保持现有口令"><span class="log-config-clear"><input name="clearPassphrase" type="checkbox">清除已保存口令</span></label>
+      <label>SFTP 主机指纹<input name="hostKeySha256" maxlength="200" placeholder="SHA256:..."></label>
+      <label>远程 SCUM 根目录<input name="rootDirectory" maxlength="1000" required placeholder="SCUM"></label>
+      <label class="log-config-check"><input name="allowInsecureFtp" type="checkbox">允许使用未加密 FTP</label>
+    </div>
+    <div class="log-config-status" id="logConfigStatus">状态读取中</div>
+    <div class="form-actions"><button class="btn secondary" id="testLogConfig" type="button">测试连接</button><button class="btn secondary" id="syncRemoteLogs" type="button">立即同步</button><button class="btn primary" type="submit">保存日志配置</button></div>
+  </form>
+</section>

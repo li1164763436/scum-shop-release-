@@ -1,0 +1,170 @@
+function fillStoreSettingsForms() {
+  const config = state.config || {};
+  const fulfillment = config.fulfillment || {};
+  const monitoring = config.monitoring || {};
+  const announcements = config.announcements || {};
+  const scumLogs = config.scumLogs || {};
+  const chatLogs = config.chatLogs || {};
+  const websiteForm = $('#storeWebsiteForm');
+  const workerForm = $('#storeWorkerForm');
+  const monitoringForm = $('#storeMonitoringForm');
+  const logsForm = $('#storeLogsForm');
+  if (!websiteForm || !workerForm || !monitoringForm || !logsForm) return;
+
+  const sitePort = Number(config.website?.port) || Number(location.port) || (location.protocol === 'https:' ? 443 : 80);
+  const backgroundImage = String(config.website?.backgroundImage || '');
+  websiteForm.elements.sitePort.value = String(sitePort);
+  $('#websiteBackgroundState').textContent = backgroundImage ? `当前图片：${backgroundImage}` : '支持 JPG、PNG、WebP、GIF，最大 8MB。';
+  workerForm.elements.workerPollSeconds.value = Math.round((fulfillment.pollIntervalMs || 10000) / 1000);
+  workerForm.elements.workerCommandIntervalMs.value = fulfillment.commandIntervalMs ?? 200;
+  monitoringForm.elements.monitoringPollSeconds.value = Math.round((monitoring.pollIntervalMs || announcements.pollIntervalMs || 30000) / 1000);
+  monitoringForm.elements.monitoringRetentionDays.value = monitoring.retentionDays || 7;
+
+  logsForm.elements.scumLogsPollSeconds.value = Math.round((scumLogs.pollIntervalMs || chatLogs.pollIntervalMs || 5000) / 1000);
+  logsForm.elements.scumLogsRetentionDays.value = scumLogs.retentionDays || chatLogs.retentionDays || 365;
+  logsForm.elements.claimPrefix.value = chatLogs.claimPrefix || '@';
+  renderBuiltinCommandSummary();
+
+}
+
+async function saveStoreSettings(payload) {
+  const saved = await api('/api/store-settings', { method: 'PUT', body: JSON.stringify(payload) });
+  state.config = saved || state.config;
+  return saved;
+}
+
+function storeBuiltinCommands(settings = state.storeBuiltinSettings || {}) {
+  return settings.builtinCommands?.commands || settings.chatLogs?.builtinCommands?.commands || state.config?.chatLogs?.builtinCommands?.commands || {};
+}
+
+function renderBuiltinCommandSummary() {
+  const target = $('#builtinCommandSummary');
+  if (!target) return;
+  const definitions = state.storeBuiltinCommandDefinitions || [];
+  const commands = storeBuiltinCommands();
+  const enabled = definitions.filter((definition) => commands[definition.key]?.enabled !== false).length;
+  target.textContent = definitions.length ? `${definitions.length} 项命令，${enabled} 项启用` : '暂无可管理的内置命令';
+}
+
+function openBuiltinCommandManagementModal() {
+  const definitions = state.storeBuiltinCommandDefinitions || [];
+  if (!definitions.length) throw new Error('暂未读取到内置命令目录');
+  const commands = storeBuiltinCommands();
+  const rows = definitions.map((definition, index) => {
+    const command = commands[definition.key] || {};
+    const keyword = String(command.keyword || definition.defaultKeyword || '');
+    const syntax = `${state.config?.chatLogs?.claimPrefix || '@'}${keyword}${definition.syntax ? ` ${definition.syntax}` : ''}`;
+    return `<section class="store-builtin-command-row" data-builtin-command="${esc(definition.key)}"><div class="store-builtin-command-copy"><strong>${esc(definition.label || definition.key)}</strong><code>${esc(syntax)}</code><small>${esc(definition.type || '内置命令')}</small></div><label>触发词<input name="builtinKeyword${index}" maxlength="20" value="${esc(keyword)}" required></label></section>`;
+  }).join('');
+  openModal({ title: '内置命令管理', description: `所有命令自动添加前缀“${state.config?.chatLogs?.claimPrefix || '@'}”，只填写触发词正文。`, submitText: '保存命令', body: `<div id="storeBuiltinCommandModal" class="store-builtin-command-modal full">${rows}</div>`, onSubmit: async (form) => {
+    const nextCommands = {};
+    definitions.forEach((definition, index) => {
+      const keyword = form.elements[`builtinKeyword${index}`].value.trim();
+      if (!keyword) throw new Error(`${definition.label || definition.key}触发词不能为空`);
+      nextCommands[definition.key] = { keyword };
+    });
+    const saved = await saveStoreSettings({ chatLogs: { builtinCommands: { commands: nextCommands } } });
+    const savedCommands = saved?.chatLogs?.builtinCommands?.commands;
+    const mergedCommands = Object.fromEntries(Object.keys(nextCommands).map((key) => [key, { ...(commands[key] || {}), ...nextCommands[key] }]));
+    state.storeBuiltinSettings = { ...(state.storeBuiltinSettings || {}), builtinCommands: { commands: savedCommands || { ...commands, ...mergedCommands } } };
+    renderBuiltinCommandSummary();
+    toast('内置命令已保存');
+    closeModal();
+  } });
+  $('#modalBackdrop').classList.add('centered-modal', 'store-builtin-command-backdrop');
+}
+
+async function loadStoreSettings() {
+  try {
+    const [config, builtinSettings] = await Promise.all([
+      api('/api/store-settings'),
+      api('/api/chat-logs/settings').catch(() => null)
+    ]);
+    state.config = config || {};
+    state.storeBuiltinSettings = builtinSettings || {};
+    state.storeBuiltinCommandDefinitions = Array.isArray(builtinSettings?.builtinCommandDefinitions) ? builtinSettings.builtinCommandDefinitions : [];
+    fillStoreSettingsForms();
+  } catch (error) { toast(error.message, true); }
+}
+
+const STORE_ADMIN_PERMISSION_OPTIONS = [['overview','运行总览'],['commerce','商城管理'],['players','玩家管理'],['fulfillment','履约管理'],['operations','运维管理'],['system','系统配置']];
+const storeAdminPermissionFields = (selected = STORE_ADMIN_PERMISSION_OPTIONS.map(([key]) => key)) => STORE_ADMIN_PERMISSION_OPTIONS.map(([key,label]) => `<label class="store-admin-permission"><input type="checkbox" name="permission" value="${key}" ${selected.includes(key)?'checked':''}><span>${label}</span></label>`).join('');
+
+async function storeAuthorizationManagementModal() {
+  if (state.currentUser?.role !== 'super_admin') throw new Error('仅超级管理员可以管理授权');
+  const admins = await api('/api/admin/users/authorized');
+  openModal({ title:'授权管理',description:'按 SteamID 授权商城用户',submitText:'确认授权',body:`<section id="storeAuthorizationModal" class="store-admin-authorize full"><label class="full">玩家 SteamID<input name="steamId" required pattern="[0-9]{17}" maxlength="17" inputmode="numeric" placeholder="请输入17位 SteamID"></label><fieldset class="store-admin-permissions"><legend>功能权限</legend>${storeAdminPermissionFields()}</fieldset><div class="store-admin-list"><table><thead><tr><th>序号</th><th>商城账号</th><th>SteamID</th><th>授权时间</th><th>操作</th></tr></thead><tbody>${admins.length?admins.map((item,index)=>`<tr><td>${index+1}</td><td>${esc(item.username)}</td><td><code>${esc(item.steamId)}</code></td><td>${esc(date(item.authorizedAt))}</td><td><button type="button" class="btn secondary small" data-store-edit-admin="${item.id}" data-permissions="${esc(JSON.stringify(item.permissions))}">编辑</button> <button type="button" class="btn danger small" data-store-cancel-admin="${item.id}" data-steam-id="${esc(item.steamId)}">取消</button></td></tr>`).join(''):empty(5,'暂无后台管理员')}</tbody></table></div></section>`,onSubmit:async(form)=>{const steamId=form.elements.steamId.value.trim(),permissions=$$('input[name="permission"]:checked',form).map(input=>input.value);await api('/api/admin/users/authorize',{method:'POST',body:JSON.stringify({steamId,permissions})});toast('商城用户已授权为后台管理员');closeModal();}});
+  $('#modalBackdrop').classList.add('centered-modal');
+  $('#storeAuthorizationModal').addEventListener('click', (event) => handleStoreAuthorizationClick(event).catch(error => toast(error.message, true)));
+}
+
+function editStoreAdminPermissionsModal(button) {
+  const permissions = JSON.parse(button.dataset.permissions || '[]');
+  openModal({title:'编辑管理员权限',submitText:'保存权限',body:`<fieldset class="store-admin-permissions full"><legend>功能权限</legend>${storeAdminPermissionFields(permissions)}</fieldset>`,onSubmit:async(form)=>{const selected=$$('input[name="permission"]:checked',form).map(input=>input.value);await api(`/api/admin/users/${button.dataset.storeEditAdmin}/permissions`,{method:'PUT',body:JSON.stringify({permissions:selected})});toast('管理员权限已更新');closeModal();}});
+  $('#modalBackdrop').classList.add('centered-modal');
+}
+
+$('#openStoreAuthorizationManagement')?.addEventListener('click', () => storeAuthorizationManagementModal().catch((error) => toast(error.message, true)));
+$('#openBuiltinCommandManagement')?.addEventListener('click', () => {
+  try { openBuiltinCommandManagementModal(); }
+  catch (error) { toast(error.message, true); }
+});
+async function handleStoreAuthorizationClick(event) {
+  const editAdmin = event.target.closest('[data-store-edit-admin]');
+  if (editAdmin) { editStoreAdminPermissionsModal(editAdmin); return; }
+  const cancelAdmin = event.target.closest('[data-store-cancel-admin]');
+  if (cancelAdmin && confirm('确认取消该后台管理员授权？')) {
+    await api(`/api/admin/users/${cancelAdmin.dataset.storeCancelAdmin}/demote`, { method:'POST', body:JSON.stringify({confirmSteamId:cancelAdmin.dataset.steamId,reason:'通过商城设置授权管理取消权限'}) });
+    toast('后台管理员授权已取消');
+    closeModal();
+    await storeAuthorizationManagementModal();
+  }
+}
+
+$('#storeWebsiteForm')?.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  await withBusy(event.submitter, async () => {
+    const fields = event.currentTarget.elements;
+    const previousPort = Number(state.config?.website?.port || 0);
+    const newPort = Number(fields.sitePort.value);
+    const backgroundFile = fields.websiteBackgroundFile.files[0];
+    const backgroundImage = backgroundFile ? await uploadImage(backgroundFile, '/api/website/background') : '';
+    const saved = await saveStoreSettings({ website: { ...(previousPort !== newPort ? { port: newPort } : {}), ...(backgroundImage ? { backgroundImage } : {}) } });
+    if (backgroundImage) { fields.websiteBackgroundFile.value = ''; $('#websiteBackgroundState').textContent = `当前图片：${backgroundImage}`; }
+    if (previousPort !== newPort) {
+      toast(saved?.restartScheduled ? `网站设置已保存，端口已改为 ${newPort}，商城服务即将重启。` : `网站设置已保存，端口已改为 ${newPort}，商城服务重启后生效。`);
+      return;
+    }
+    toast('网站设置已保存');
+  });
+});
+
+$('#storeWorkerForm')?.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  await withBusy(event.submitter, async () => {
+    const fields = event.currentTarget.elements;
+    await saveStoreSettings({ fulfillment: { pollIntervalMs: Number(fields.workerPollSeconds.value) * 1000, commandIntervalMs: Number(fields.workerCommandIntervalMs.value) } });
+    toast('发货设置已保存');
+  });
+});
+
+$('#storeMonitoringForm')?.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  await withBusy(event.submitter, async () => {
+    const fields = event.currentTarget.elements;
+    const pollIntervalMs = Number(fields.monitoringPollSeconds.value) * 1000;
+    await saveStoreSettings({ monitoring: { pollIntervalMs, retentionDays: Number(fields.monitoringRetentionDays.value) }, announcements: { pollIntervalMs } });
+    toast('服务器设置已保存');
+  });
+});
+
+$('#storeLogsForm')?.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  await withBusy(event.submitter, async () => {
+    const fields = event.currentTarget.elements;
+    const pollIntervalMs = Number(fields.scumLogsPollSeconds.value) * 1000;
+    const retentionDays = Number(fields.scumLogsRetentionDays.value);
+    await saveStoreSettings({ scumLogs: { pollIntervalMs, retentionDays }, chatLogs: { pollIntervalMs, retentionDays, claimPrefix: fields.claimPrefix.value.trim() } });
+    toast('日志设置已保存');
+  });
+});

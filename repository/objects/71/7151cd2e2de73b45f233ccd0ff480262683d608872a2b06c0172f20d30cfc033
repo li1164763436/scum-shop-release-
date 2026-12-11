@@ -1,0 +1,156 @@
+#page-store-settings .store-settings-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+
+#page-store-settings .store-service-card {
+  position: relative;
+  min-width: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+#page-store-settings .store-service-card .card-head {
+  min-height: 76px;
+  padding: 16px 20px 16px 62px;
+}
+
+#page-store-settings .store-settings-icon {
+  position: absolute;
+  left: 20px;
+  top: 20px;
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  background: #315d49;
+  border-radius: 7px;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+#page-store-settings .store-settings-fields {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: start;
+  align-items: start;
+}
+
+#page-store-settings .store-settings-fields label { min-width: 0; align-content: start; }
+#page-store-settings .store-settings-fields .field-hint { line-height: 1.6; overflow-wrap: anywhere; }
+#page-store-settings .store-settings-fields input[type="file"] { width: 100%; min-width: 0; height: 38px; padding: 6px; font-size: 11px; }
+#page-store-settings .store-settings-fields input[name="claimPrefix"] { height: 38px; }
+#page-store-settings #storeLogsForm { grid-column: 1 / -1; }
+#page-store-settings .log-settings-fields { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+#page-store-settings .store-service-card .form-actions { flex-wrap: wrap; }
+#page-store-settings .store-settings-input-unit {
+  min-width: 0;
+  height: 38px;
+  display: flex;
+  align-items: stretch;
+  overflow: hidden;
+  border: 1px solid #d1d9d3;
+  border-radius: 6px;
+  background: #fbfcfb;
+}
+#page-store-settings .store-settings-input-unit:focus-within {
+  border-color: #83a28f;
+  box-shadow: 0 0 0 3px rgba(78, 127, 96, .1);
+}
+#page-store-settings .store-settings-input-unit input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+#page-store-settings .store-settings-input-unit input:focus { border: 0; box-shadow: none; }
+#page-store-settings .store-settings-input-unit b {
+  flex: 0 0 auto;
+  min-width: 44px;
+  padding: 0 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #68776e;
+  background: #eef2ef;
+  border-left: 1px solid #d7ded9;
+  font-size: 10px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+#page-store-settings .store-service-card .form-actions { padding: 12px 20px; }
+#page-store-settings .store-service-card .form-actions .btn { min-width: 124px; }
+#page-store-settings .store-settings-note {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: #69776f;
+  font-size: 10px;
+  line-height: 1.6;
+}
+#page-store-settings .store-wide-card { grid-column: span 2; position: relative; min-width: 0; margin: 0; }
+#page-store-settings .single-setting { grid-template-columns: minmax(0, 1fr); }
+#page-store-settings .maintenance-fields { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+#page-store-settings .maintenance-fields .span-2 { grid-column: 1 / -1; }
+#page-store-settings .maintenance-fields textarea { min-height: 76px; resize: vertical; }
+
+@media (max-width: 1180px) {
+  #page-store-settings .store-settings-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #page-store-settings #storeLogsForm { grid-column: auto; }
+  #page-store-settings .log-settings-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #page-store-settings .store-admin-card { grid-column: 1 / -1; }
+}
+
+@media (max-width: 720px) {
+  #page-store-settings .store-settings-grid { grid-template-columns: 1fr; }
+  #page-store-settings .store-service-card .card-head { min-height: auto; padding-left: 54px; }
+  #page-store-settings .store-settings-icon { left: 15px; top: 16px; }
+  #page-store-settings .store-settings-fields { grid-template-columns: 1fr; }
+  #page-store-settings .store-wide-card { grid-column: auto; }
+  #page-store-settings .store-settings-note { grid-column: auto; }
+  #page-store-settings .maintenance-fields .span-2 { grid-column: auto; }
+  #page-store-settings .store-service-card .form-actions { align-items: stretch; flex-direction: column; }
+  #page-store-settings .store-service-card .form-actions .btn { width: 100%; }
+}
+
+#page-store-settings .store-admin-card[hidden] { display: none; }
+#page-store-settings .store-admin-summary { display: grid; gap: 12px; padding: 20px; flex: 1; }
+#page-store-settings .store-admin-summary span { color: #69776f; }
+.store-admin-authorize { display: grid; gap: 13px; }
+.store-admin-authorize-note { padding: 12px 14px; color: #49617f; background: #eef5ff; border: 1px solid #cfdef3; border-radius: 7px; }
+.store-admin-notice { padding: 10px 12px; color: #8b5c10; background: #fff7e6; border: 1px solid #ecd59e; border-radius: 7px; }
+.centered-modal:has(.store-admin-authorize) .modal { width: min(920px, 96vw); }
+.store-admin-permissions { margin: 0; padding: 12px; display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 9px; border: 1px solid #dbe4f0; border-radius: 8px; }
+.store-admin-permissions legend { padding: 0 6px; color: #56647a; font-weight: 700; }
+.store-admin-permission { padding: 9px 10px; display: flex !important; align-items: center; gap: 7px !important; background: #f5f8fc; border: 1px solid #e0e7f1; border-radius: 6px; }
+.store-admin-permission input { width: auto; }
+.store-admin-list { max-height: 42vh; overflow: auto; border: 1px solid #e1e7ef; border-radius: 8px; }
+.store-admin-list table { min-width: 760px; }
+.store-admin-list th { position: sticky; top: 0; z-index: 1; background: #f7f9fc; }
+@media (max-width: 680px) { .store-admin-permissions { grid-template-columns: repeat(2,minmax(0,1fr)); } }
+
+#page-store-settings .store-builtin-command-entry { min-width: 0; display: grid; align-content: start; gap: 5px; }
+#page-store-settings .store-builtin-command-entry > span { color: #58665e; font-size: 11px; font-weight: 600; }
+#page-store-settings .store-builtin-command-entry .btn { min-height: 38px; justify-content: center; }
+#page-store-settings .store-builtin-command-entry small { color: #78867e; font-size: 10px; }
+.store-builtin-command-backdrop.centered-modal { padding: 18px; }
+.store-builtin-command-backdrop.centered-modal .modal { width: min(780px, 96vw); max-height: min(820px, 92vh); display: grid; grid-template-rows: auto minmax(0, 1fr) auto; overflow: hidden; }
+.store-builtin-command-backdrop.centered-modal .modal-body { min-height: 0; overflow-y: auto; }
+.store-builtin-command-modal { display: grid; gap: 10px; }
+.store-builtin-command-row { min-width: 0; padding: 13px; display: grid; grid-template-columns: minmax(220px, 1fr) minmax(220px, .8fr); gap: 14px; align-items: end; border: 1px solid #dce4df; border-radius: 7px; background: #f8faf8; }
+.store-builtin-command-copy { min-width: 0; display: grid; gap: 5px; }
+.store-builtin-command-copy strong { color: #2e4438; font-size: 13px; }
+.store-builtin-command-copy code { overflow: hidden; color: #52695d; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+.store-builtin-command-copy small { color: #859189; font-size: 9px; }
+@media (max-width: 680px) {
+  .store-builtin-command-backdrop.centered-modal { padding: 8px; }
+  .store-builtin-command-backdrop.centered-modal .modal { width: 100%; max-height: 96vh; }
+  .store-builtin-command-row { grid-template-columns: 1fr; }
+}

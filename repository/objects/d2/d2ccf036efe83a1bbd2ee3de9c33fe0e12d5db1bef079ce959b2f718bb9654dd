@@ -1,0 +1,25 @@
+<section class="page" id="page-machine-migration">
+  <div class="page-toolbar">
+    <div><span class="section-kicker">MACHINE MIGRATION</span><h2>换机迁移</h2><p>集中准备商城换机所需的数据范围与校验步骤。</p></div>
+    <button class="icon-btn" id="machineMigrationBack" type="button" title="返回对接配置" aria-label="返回对接配置">←</button>
+  </div>
+
+  <div class="machine-migration-state" role="status" aria-live="polite">
+    <span aria-hidden="true"></span>
+    <div><strong id="machineMigrationStatus">框架已建立</strong><p>导出、导入和恢复能力将在后续版本接入。</p></div>
+  </div>
+
+  <section class="machine-migration-scope" aria-labelledby="machineMigrationScopeTitle">
+    <div class="machine-migration-section-head"><span>迁移范围</span><h3 id="machineMigrationScopeTitle">计划纳入迁移包的内容</h3></div>
+    <div class="machine-migration-scope-grid">
+      <article class="card"><span>01</span><div><h4>数据库</h4><p>备份商城业务表，并生成结构与数据校验清单。</p></div><b>等待接入</b></article>
+      <article class="card"><span>02</span><div><h4>商城配置</h4><p>生成脱敏配置快照，不包含数据库密码和授权令牌。</p></div><b>等待接入</b></article>
+      <article class="card"><span>03</span><div><h4>上传资源</h4><p>收集商品图片和商城业务文件，并核对完整性。</p></div><b>等待接入</b></article>
+    </div>
+  </section>
+
+  <div class="machine-migration-actions">
+    <p>当前版本不会读取、打包、上传或恢复任何客户数据。</p>
+    <div><button class="btn secondary" type="button" disabled>导入迁移包</button><button class="btn primary" type="button" disabled>生成迁移包</button></div>
+  </div>
+</section>

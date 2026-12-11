@@ -1,0 +1,23 @@
+import path from 'node:path';
+import { createHash } from 'node:crypto';
+
+export const remoteLogsDefaults = { enabled: false, protocol: 'sftp', host: '', port: 22, username: '', password: '', privateKey: '', passphrase: '', rootDirectory: 'SCUM', allowInsecureFtp: false, hostKeySha256: '' };
+export function remoteDirectories(root = 'SCUM') {
+  if (typeof root !== 'string' || !root || /[\\\u0000-\u001f\u007f]/.test(root) || root.split('/').includes('..')) throw new Error('远程根目录无效');
+  const normalized = path.posix.normalize(root);
+  if (normalized === '.' || normalized.endsWith('/Saved')) throw new Error('远程根目录必须指向 SCUM');
+  return { logs: path.posix.join(normalized, 'Saved/SaveFiles/Logs'), config: path.posix.join(normalized, 'Saved/Config/WindowsServer') };
+}
+export function remoteSourceId(value) { return createHash('sha256').update(JSON.stringify([value.protocol, value.host, value.port, value.username, remoteDirectories(value.rootDirectory).logs])).digest('hex').slice(0, 32); }
+const applicationRoot = path.resolve(import.meta.dirname, '../..');
+export function remoteCacheDirectory(value) { return path.join(applicationRoot, 'runtime', 'cache', 'remote-scum', remoteSourceId(value), 'logs'); }
+export function effectiveLogDirectory(config, localDirectory) { return config.remoteLogs?.enabled ? remoteCacheDirectory(config.remoteLogs) : localDirectory; }
+export function sanitizeRemoteLogs(value) { const { password, privateKey, passphrase, ...safe } = value; return { ...safe, hasPassword: Boolean(password), hasPrivateKey: Boolean(privateKey), hasPassphrase: Boolean(passphrase) }; }
+export function mergeRemoteLogs(current, input = {}) {
+  const result = { ...remoteLogsDefaults, ...current, ...input };
+  for (const [key, clearKey] of [['password', 'clearPassword'], ['privateKey', 'clearPrivateKey'], ['passphrase', 'clearPassphrase']]) {
+    result[key] = input[clearKey] === true ? '' : input[key] || current?.[key] || '';
+    delete result[clearKey];
+  }
+  return result;
+}
